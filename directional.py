@@ -10,7 +10,7 @@ from physics import radians
 class DirectionalPolicy:
     def __init__(self, env: Locomotion, weights):
         self.weights = np.asarray(weights, dtype=float)
-        if self.weights.shape != (LEGS + 9,) or not np.isfinite(self.weights).all():
+        if self.weights.shape not in ((LEGS + 9,), (LEGS + 11,)) or not np.isfinite(self.weights).all():
             raise ValueError("Invalid directional weights")
         a = np.deg2rad([angle for angle, _ in env.robot.design.mounts()])
         self.radial = np.stack([np.cos(a), np.sin(a)], axis=1)
@@ -34,7 +34,7 @@ class DirectionalPolicy:
         frequency = 2.3 + .8 * np.tanh(w[LEGS])
         phase = 2 * np.pi * step * PERIOD * frequency + w[:LEGS]
         basis = np.stack([np.cos(phase), np.sin(phase)], axis=1)
-        response = basis @ w[LEGS+1:].reshape(2, 4)
+        response = basis @ w[LEGS+1:LEGS+9].reshape(2, 4)
         # Scale the search coordinates in radians. All signs, relative
         # phases and gains are learned, including the command-independent term.
         offset = np.stack([
@@ -43,6 +43,12 @@ class DirectionalPolicy:
             .23 * response[:, 3] * radial,
         ], axis=1)
         target = (self.reference + offset.ravel()).reshape(LEGS, 3)
-        if z[2] < 0:
-            target[:, 1:] *= -1
+        side = -1 if z[2] < 0 else 1
+        if w.size == LEGS + 11:
+            # During recovery the knees can be well outside the moving
+            # target envelope. Learn a correction from that joint error.
+            error = target[:, 2] - side * obs[2:15:3]
+            excess = error - np.clip(error, -.65, .65)
+            target[:, 1:] += excess[:, None] * np.tanh(w[-2:])
+        target[:, 1:] *= side
         return np.clip((target.ravel() - obs[47:62]) / self.slew, -1., 1.)

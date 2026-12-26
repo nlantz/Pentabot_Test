@@ -173,15 +173,28 @@ def plot(run: Path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     with (run / "progress.csv").open() as stream:
-        rows = [r for r in csv.DictReader(stream) if r.get("rollout/ep_rew_mean")]
+        rows = [r for r in csv.DictReader(stream)
+                if r.get("rollout/ep_rew_mean") or r.get("selection_cost")]
     if not rows:
         raise ValueError("No complete episodes logged yet")
-    fig, ax = plt.subplots()
-    ax.plot([int(r["time/total_timesteps"]) for r in rows],
-            [float(r["rollout/ep_rew_mean"]) for r in rows])
-    ax.set(xlabel="Control steps", ylabel="Mean episode return", title=run.name)
+    if "selection_cost" in rows[0]:
+        groups = list(dict.fromkeys(r["checkpoint"] for r in rows))
+        fig, axes = plt.subplots(len(groups), 1, squeeze=False, figsize=(8, 2.4*len(groups)))
+        for name, ax in zip(groups, axes[:, 0]):
+            series = [r for r in rows if r["checkpoint"] == name]
+            x = [int(r["generation"]) for r in series]
+            for column in ("population_cost", "selection_cost"):
+                ax.plot(x, [float(r[column]) for r in series], label=column.replace("_", " "))
+            ax.set(xlabel="Generation", ylabel="Cost (lower is better)", title=name)
+            ax.legend()
+    else:
+        fig, ax = plt.subplots()
+        ax.plot([int(r["time/total_timesteps"]) for r in rows],
+                [float(r["rollout/ep_rew_mean"]) for r in rows])
+        ax.set(xlabel="Control steps", ylabel="Mean episode return", title=run.name)
     fig.tight_layout()
     fig.savefig(run / "learning.png")
+    plt.close(fig)
 
 
 if __name__ == "__main__":
@@ -189,4 +202,5 @@ if __name__ == "__main__":
     parser.add_argument("checkpoint", type=Path)
     args = parser.parse_args()
     evaluate(args.checkpoint)
-    plot(args.checkpoint.parent)
+    if (args.checkpoint.parent / "progress.csv").is_file():
+        plot(args.checkpoint.parent)

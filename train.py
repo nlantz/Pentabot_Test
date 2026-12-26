@@ -56,6 +56,8 @@ def train(args):
     config = CONFIG
     if previous:
         run = json.loads((previous / "run.json").read_text())
+        if "directional" in run:
+            raise ValueError("Use curriculum.py --resume CHECKPOINT --out NEW_PATH for directional policies")
         config = run["config"]
         if args.stage is None:
             args.stage = run["stage"]

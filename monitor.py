@@ -22,6 +22,11 @@ def status(run: Path | None) -> str:
         return f"Waiting for the first rollout in {log}"
     latest = rows[-1]
     age = max(0, int(time.time() - updated))
+    if latest.get("selection_cost"):
+        checkpoint_path = log.parent / latest["checkpoint"]
+        return (f"{checkpoint_path} | generation {latest['generation']} | "
+                f"{int(latest['time/total_timesteps']):,} steps | {latest['time/fps']} steps/s | "
+                f"selection cost {float(latest['selection_cost']):.5f} | log updated {age}s ago")
     reward = latest.get("rollout/ep_rew_mean")
     mean = f"{float(reward):.2f}" if reward else "pending"
     saves = sorted(log.parent.glob("step-*/run.json"))

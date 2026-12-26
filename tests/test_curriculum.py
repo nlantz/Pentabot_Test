@@ -39,3 +39,47 @@ def test_advancement_requires_every_stage_and_complete_trials():
     assert criteria_met(rows, 5, CONFIG)
     rows[1]["passed"] = False
     assert not criteria_met(rows, 5, CONFIG)
+
+
+def test_resume_retries_failed_stage_and_stops_after_five(tmp_path):
+    from curriculum import next_stage
+
+    run = dict(stage=5, seed=42, config=CONFIG, directional=np.ones(14).tolist())
+    (tmp_path / "run.json").write_text(json.dumps(run))
+    assert next_stage(tmp_path) == 5
+    results = tmp_path / "evaluation" / "results.json"
+    results.parent.mkdir()
+    reports = [dict(controller="policy", seed=seed, stage=stage, passed=True)
+               for stage in range(1, 6) for seed in CONFIG["evaluation_seeds"]]
+    results.write_text(json.dumps(reports))
+    assert next_stage(tmp_path) is None
+    run["stage"] = 3
+    (tmp_path / "run.json").write_text(json.dumps(run))
+    assert next_stage(tmp_path) == 4
+
+
+def test_recovery_feedback_handles_large_knee_errors(tmp_path):
+    def first_action(weights, inverted):
+        run = dict(stage=4, seed=42, config=CONFIG, directional=weights)
+        (tmp_path / "run.json").write_text(json.dumps(run))
+        controller = Controller(tmp_path)
+        controller.env.reset(options=dict(command=[.2, 0., 0.], inverted=inverted))
+        return controller.action()
+
+    base = [0.] * 14
+    with_feedback = base + [1., 0.]
+    np.testing.assert_allclose(first_action(base, False), first_action(with_feedback, False))
+    assert not np.allclose(first_action(base, True), first_action(with_feedback, True))
+
+
+def test_training_monitor_reports_search_cost_and_generations(tmp_path):
+    from monitor import status
+
+    log = tmp_path / "progress.csv"
+    log.write_text("checkpoint,stage,generation,time/total_timesteps,time/fps,population_cost,selection_cost\n"
+                   "stage-2-try-1,2,10,10920,2000,0.12,0.08\n")
+    line = status(tmp_path)
+    assert "stage-2-try-1" in line
+    assert "generation 10" in line
+    assert "0.080" in line
+    assert "mean return" not in line
