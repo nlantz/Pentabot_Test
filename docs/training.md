@@ -17,6 +17,19 @@ load, temperature and update cost. Four workers are the default on Ubuntu.
 Use `--workers 1` to leave more CPU available. Training is headless and uses
 one PyTorch thread. No network service or cloud credentials are required.
 
+## Watch progress
+
+In a second terminal run `.venv/bin/python monitor.py` from the project root.
+It follows the most recently updated training CSV every five seconds. To
+follow only one run, pass its output directory, for example
+`.venv/bin/python monitor.py runs/next`. Add `--once` for a single reading.
+Ctrl+C in the monitor terminal leaves training alone.
+
+Watch for increasing total steps and a recently updated log. The displayed
+speed and mean episode return are the last logged values and remain visible
+after training stops. Higher returns can indicate improvement. Use held-out
+evaluation to judge actual tracking.
+
 ## Checkpoint workflow
 
 The default run requests 65,536 control steps. PPO updates after 256 steps
