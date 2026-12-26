@@ -21,6 +21,21 @@ For headless CPU training, evaluation and interactive policy playback see
 [Training and replay](docs/training.md). Install the extra dependencies there
 before running the learning tests.
 
+## Watch the trained Pentabot
+
+After installing `requirements-rl.txt`, run the bundled controller locally
+
+```sh
+.venv/bin/python simulate.py --policy examples/walking
+```
+
+Use **W/S** and **A/D** for world X and Y speeds, **Q/E** for turning,
+**X** to stop, **I** to invert, **P** to push, **R** to reset and
+**Space** to pause. The display compares the requested motion with the
+last half-second of measured motion. Add `--demo` for a four-second run
+with a push. See [the results and replays](docs/training.md#stage-5-results)
+for the tests and limits of this controller.
+
 ## MuJoCo physics
 
 Run `.venv/bin/python simulate.py` after setup (rerun the pip command

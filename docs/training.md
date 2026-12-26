@@ -17,9 +17,134 @@ load, temperature and update cost. Four workers are the default on Ubuntu.
 Use `--workers 1` to leave more CPU available. Training is headless and uses
 one PyTorch thread. No network service or cloud credentials are required.
 
+## Stage 5 results
+
+The [bundled controller](../examples/walking/run.json) is identical to
+`runs/curriculum/stage-5-try-1/run.json`. The four attempts used seeds
+123 through 126 and took 199,200, 48,400, 36,560 and 58,800 control steps
+respectively, including selection. Every stage passed on its first attempt.
+The runner stopped after the final evaluation.
+
+```sh
+.venv/bin/python simulate.py --policy examples/walking
+traces=runs/curriculum/stage-5-try-1/evaluation
+.venv/bin/python simulate.py --replay "$traces/policy-5.npz"
+.venv/bin/python simulate.py --replay "$traces/policy-4-inverted.npz"
+.venv/bin/python simulate.py --replay "$traces/policy-3.npz"
+```
+
+Use **P** for a push, **I** to invert and **Space** to pause in live
+mode. The display shows world velocity and yaw rate averaged over the
+last half-second. The Stage 5 recording marks the push at 3 s. Run
+`.venv/bin/python evaluate.py examples/walking` on a fresh checkout to
+regenerate the reports and traces under `examples/walking/evaluation/`.
+
+The final checkpoint scored as follows on the five configured seeds.
+Recovery is the start of the first two consecutive successful intervals,
+relative to the disturbance for Stage 5. Errors include recovery intervals.
+
+| Stage | Trials | Good intervals | Translation error (m/s) | Yaw error (rad/s) | Slowest recovery (s) | Mean joint power (W) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 Translation | 5/5 | 100% | 0.0054 | 0.0028 | 0 | 5.47 |
+| 2 Planar and stop | 5/5 | 100% | 0.0061 | 0.0076 | 0 | 4.10 |
+| 3 Turning | 5/5 | 100% | 0.0126 | 0.0323 | 0 | 6.43 |
+| 4 Recovery | 5/5 | 95% | 0.0152 | 0.0189 | 1.0 | 9.37 |
+| 5 Push | 5/5 | 93.75% | 0.0164 | 0.0220 | 0.5 | 8.44 |
+
+Across all 25 trials the controller met both tolerances in 391/400
+intervals. No body contact was recorded at the 50 Hz sampling rate.
+Fixed targets and untrained PPO each passed 0/25, averaging 0.209 and
+0.211 m/s translation error respectively. Mean normalized squared torque
+was 0.062 for the trained controller. Torque reached 2.5 N·m. The peak
+sampled joint speed of 6.82 rad/s occurred during Stage 4. Impacts can
+back-drive a joint beyond its 6 rad/s driven limit. Total absolute joint
+power peaked at 68.4 W. The separate 3 m/s request failed with 2.61 m/s
+error. See `policy-6.npz` for that stress case.
+
+The five standard push trials repeat two distinct motions because the
+seed parity sets both travel and force direction. For a broader check,
+90 more eight-second trials used random travel bearings at 0.30 m/s.
+All 30 inverted starts, 30 random orientations and 30 varied pushes
+passed. Push times varied from 1.5 to 4.5 seconds in 0.5 s increments
+excluding 3 s. The force sign varied independently of travel direction.
+The maximum continuous body contact was 0.02 s. Local per-trial results
+are in `runs/curriculum/stage-5-try-1/broader.json`. These are simulated
+flat-ground results with ideal sensing.
+
+## Automatic stages 2 through 5
+
+Start from a coordinated Stage 1 checkpoint with a passing evaluation, or a
+stalled coordinated Stage 2 checkpoint. This run used the last passing
+Stage 1 checkpoint. From the repository root run
+
+```sh
+OPENBLAS_NUM_THREADS=1 .venv/bin/python curriculum.py \
+  --resume runs/stride/step-002085888 --out runs/curriculum
+```
+
+Choose a fresh output directory for each invocation. The runner evaluates
+every earlier stage, the current stage and one separate unreachable command.
+It repeats a failed stage with a new search seed and advances on a pass.
+It stops when Stage 5 and all four retained stages pass together.
+The acceptance criteria are [unchanged](#advancement-and-evaluation).
+A missing trial blocks advancement.
+
+```sh
+.venv/bin/python monitor.py runs/curriculum
+```
+
+The monitor shows the latest attempt, generation, simulated control steps
+within that attempt and best selection cost. Lower cost is better. The log
+pauses during evaluation, which prints results in the training terminal.
+Each attempt saves its own `run.json`, scores and replays. The root
+`progress.csv` and `learning.png` distinguish population cost on changing
+commands from best cost on a fixed selection set. Compare within one stage.
+The curve refreshes after each search and on manual evaluation.
+
+Press Ctrl+C in the trainer to finish the current generation or evaluation.
+To continue, give `curriculum.py` the latest attempt directory as
+`--resume` and choose a new `--out`. It restores the selected controller,
+starts a fresh search and rechecks the last saved report to decide where to
+resume. It does not restore a partially explored CMA-ES distribution.
+The original `train.py` remains available for PPO checkpoints.
+
+### What changed after Stage 2 stalled
+
+At 2,993,152 PPO steps the planar run passed 0/5 Stage 2 trials and retained
+1/5 Stage 1 trials. Its learned coordination scaled only with world X.
+On a lateral request of 0.175 m/s, mean drift from the requested velocity
+over the lateral segment was 0.173 m/s. The stop worked.
+
+The new policy transfers the learned pitch phases and frequency parameter
+from positive X translation. It refits these parameters and learns eight
+shared response coefficients using CMA-ES in MuJoCo. This replaces the PPO
+residual for the directional checkpoints. The learned weights fit in
+`run.json`. The policy uses fixed input scales and needs no running
+normalization.
+
+The policy projects commanded velocity onto radial and tangential axes
+from the shared shoulder mounts. A yaw command adds tangential velocity
+with a 0.255 m/rad scale. Measured world axes keep the command consistent
+when turning or inverted. The two periodic features per leg have learned
+timing, amplitudes and signs. The controller mirrors pitch and knee targets
+through the body plane on inversion. It has no foot order or upright reward.
+Stage 4 learns two extra feedback gains from large knee errors while
+retaining the earlier coordination. Stage 5 searches around the complete
+controller with randomly timed pushes in both X directions.
+
+The search minimizes velocity and yaw errors over overlapping half-second
+windows, variation in those errors, body contact and a small effort cost.
+Selection uses eight bearings independently of the evaluation seeds. It keeps
+the incoming controller if no candidate scores better. The command increment
+bound is 0.11 rad per 20 ms for these checkpoints (5.5 rad/s). The servo
+model retains its 6 rad/s driven speed and 2.5 N·m torque limits. The same
+Stage 2 weights tested at the original 0.05 rad increment still passed,
+with 0.0113 m/s mean error versus 0.0057 m/s at the new bound.
+
 ## Stage 1 after the plateau
 
-Use the local passing checkpoint to watch the robot or start stage 2.
+Use the local passing checkpoint to watch the robot or reproduce the
+earlier PPO experiment.
 All checkpoints under `runs/` stay local.
 
 ```sh
@@ -88,8 +213,7 @@ The second controller also passed five fresh stage 1 seeds (90451–90455)
 with 0.036 m/s mean error. It passed three of four extended 20-second
 checks. At +0.16 m/s only 72.5% of intervals passed over 20 seconds.
 The 3 m/s stress request remained unreachable. Higher power and yaw error
-need attention. These tests cover translation from reset. Arbitrary planar
-commands, turns and recovery still need training.
+need attention. These historical tests cover translation from reset.
 
 ## Watch progress
 
@@ -99,12 +223,12 @@ follow only one run, pass its output directory, for example
 `.venv/bin/python monitor.py runs/next`. Add `--once` for a single reading.
 Ctrl+C in the monitor terminal leaves training alone.
 
-Watch for increasing total steps and a recently updated log. The displayed
+For PPO, watch for increasing total steps and a recently updated log. The displayed
 speed and mean episode return are the last logged values and remain visible
 after training stops. Higher returns can indicate improvement. Use held-out
 evaluation to judge actual tracking.
 
-## Checkpoint workflow
+## PPO checkpoint workflow
 
 The default run requests 65,536 control steps. PPO updates after 256 steps
 per worker, so budgets and save intervals round up to full rollouts.
@@ -160,7 +284,7 @@ is the boundary for later sensor substitutions. Body contact, penetration
 diagnostics, torque and power stay outside the observation vector.
 
 Every 20 ms the 15 bounded actions increment the held servo targets by up
-to 0.05 rad. In plain mode zero action holds existing targets. The reward tracks an
+to 0.05 rad for PPO or 0.11 rad for the directional policy. In plain mode zero action holds existing targets. The reward tracks an
 exponentially smoothed planar velocity and yaw rate together. It subtracts
 small normalized torque and action-change costs and a penalty ramping up
 with consecutive body contact. The reward specifies no gait, side preference,
@@ -170,9 +294,10 @@ warnings abort the run instead of supplying a training reward.
 ## Advancement and evaluation
 
 [training.json](../training.json) sets the command ranges, timing, test seeds
-and criteria. A checkpoint retains its own copy. Train the same stage until
-the held-out report passes, then supply `--stage 2` on resume and continue
-in order. Later stages retain all earlier evaluation suites.
+and criteria. A checkpoint retains its own copy. The [automatic runner](#automatic-stages-2-through-5)
+uses the results below to advance. For manual PPO training, supply the
+next stage on resume only when the current report passes. Later stages
+retain all earlier evaluation suites.
 
 1. Translate along either sign of world X at 0.16 m/s from reset. Held-out
    commands vary by up to 10% around this speed.
@@ -188,8 +313,7 @@ from advancement. Each 0.5 s interval must average within 0.08 m/s and
 A trial requires 80% successful intervals, no continuous body contact of
 0.4 s or longer, and two consecutive successful intervals beginning within
 2 s of the start or push. At least four of five trials must pass for **each**
-stage evaluated. Check the result before advancing. The CLI permits explicit
-stage selection for experiments.
+stage evaluated. The PPO CLI permits explicit stage selection for experiments.
 
 See `evaluation/results.json` for per-trial mean errors, tracking fraction,
 contact duration, time to regain tracking, effort and peak loads.

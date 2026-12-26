@@ -1,6 +1,7 @@
-"""MuJoCo inspection, live PPO control and evaluation trace playback."""
+"""MuJoCo inspection, live policy control and evaluation trace playback."""
 
 import argparse
+from collections import deque
 from pathlib import Path
 from queue import SimpleQueue
 import threading
@@ -18,9 +19,16 @@ COMMANDS = {
 }
 
 
+def motion_text(label, values):
+    return f"\n{label} {values[0]:+.2f} {values[1]:+.2f} m/s   {values[2]:+.2f} rad/s"
+
+
 def run(demo: bool = False, policy: Path | None = None, replay: Path | None = None):
     controller = None
     trace = None
+    window = round(.5 / (DT * CONTROL_STEPS))
+    motion: deque = deque(maxlen=window)
+    push_frame = None
     if policy:
         from evaluate import Controller
         controller = Controller(policy)
@@ -31,7 +39,8 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
         robot = Robot()
     if replay:
         with np.load(replay) as data:
-            trace = data["qpos"], data["commands"]
+            trace = data["qpos"], data["commands"], data.get("velocity")
+            push_frame = int(data.get("push_step", 0)) or None
     d = robot.data
     keys: SimpleQueue[int] = SimpleQueue()
     paused = False
@@ -51,6 +60,7 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
                     d.ctrl[2] = 1.1
                 if frame == 110:
                     robot.push(30)
+                    push_frame = frame
                 if frame == 200:
                     print(f"Demo complete at {d.time:.2f} s. Body position {d.qpos[:3]}")
                     break
@@ -63,6 +73,7 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
                         frame = 0
                 elif key == "P":
                     robot.push(30)
+                    push_frame = frame
                 elif controller:
                     env = controller.env
                     if key in COMMANDS:
@@ -72,6 +83,8 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
                         env.command[:] = 0
                     elif key in ("R", "I"):
                         env.reset(options=dict(command=env.command, inverted=key == "I"))
+                        motion.clear()
+                        push_frame = None
                 elif key == "R":
                     robot.reset()
                 elif key == "D":
@@ -81,17 +94,25 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
             if trace is not None:
                 d.qpos[:] = trace[0][frame]
                 mujoco.mj_forward(robot.model, d)
-                text = f"Replay {frame+1}/{len(trace[0])}   R restart   Space pause\nTarget {trace[1][frame]}"
+                text = f"Replay {frame+1}/{len(trace[0])}   R restart   Space pause"
+                text += motion_text("Target", trace[1][frame])
+                if trace[2] is not None:
+                    motion.clear()
+                    motion.extend(trace[2][max(0, frame+1-window):frame+1])
             elif controller:
                 if not paused:
-                    controller.env.step(controller.action())
-                target = controller.env.command
-                text = ("W/S vx   A/D vy   Q/E yaw   X stop   R reset   I invert   P push\n"
-                        f"Target {target[0]:+.2f} {target[1]:+.2f} m/s   {target[2]:+.2f} rad/s")
+                    record = controller.env.step(controller.action())[-1]
+                    motion.append(record["velocity"])
+                text = "W/S vx   A/D vy   Q/E yaw   X stop   R reset   I invert   P push   Space pause"
+                text += motion_text("Target", controller.env.command)
             else:
                 if not paused:
                     robot.step()
                 text = "R reset   D drop   I invert   P push   Space pause"
+            if motion:
+                text += motion_text("Measured", np.mean(motion, axis=0))
+            if push_frame is not None and 0 <= frame - push_frame < window:
+                text += f"\nPush at {push_frame*DT*CONTROL_STEPS:.2f} s"
             view.cam.lookat[:] = d.qpos[:3]
             view.set_texts((None, None, text + f"\nFoot contacts {robot.feet().sum()}   "
                             f"Body contact {robot.dragging()}", None))

@@ -83,3 +83,24 @@ def test_training_monitor_reports_search_cost_and_generations(tmp_path):
     assert "generation 10" in line
     assert "0.080" in line
     assert "mean return" not in line
+
+
+def test_bundled_policy_tracks_after_an_opposing_push():
+    from pathlib import Path
+    from evaluate import summarize
+
+    checkpoint = Path(__file__).parents[1] / "examples" / "walking"
+    controller = Controller(checkpoint)
+    env = controller.env
+    env.reset(options=dict(command=[.24, .14, 0.]))
+    event = 100
+    history = []
+    for i in range(CONFIG["episode_steps"]):
+        if i == event:
+            env.robot.push(-CONFIG["force_n"])
+        history.append(env.step(controller.action())[-1])
+    report = summarize(np.tile(env.command, (len(history), 1)),
+                       np.array([r["velocity"] for r in history]),
+                       np.array([r["body"] for r in history]), CONFIG, event)
+    assert report["passed"]
+    assert report["longest_body_s"] == 0
