@@ -1,11 +1,13 @@
 """Pentabot mechanical model. Positions in mm, masses in kg, angles in degrees."""
 
 from collections.abc import Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import lru_cache
 from math import isfinite
+from pathlib import Path
 
-from build123d import Axis, Compound, Plane, Solid, Vector
+from build123d import Axis, Compound, Plane, Solid, Vector, export_step
 
 LEGS = 5
 LIMITS = {"yaw": 90, "pitch": 120, "knee": 150}
@@ -76,6 +78,12 @@ class Pose:
     @property
     def assembly(self) -> Compound:
         return Compound(label="Pentabot", children=[p.solid for p in self.parts])
+
+    def export_step(self, path: str | Path) -> None:
+        # STEP stores names on shape definitions. Give each occurrence its own.
+        assembly = Compound(label="Pentabot", children=[deepcopy(p.solid) for p in self.parts])
+        if not export_step(assembly, path):
+            raise OSError(f"Could not write {path}")
 
 
 @dataclass(frozen=True)

@@ -55,3 +55,24 @@ to metres and radians for a future simulator boundary.
   No bearings, mounting hardware or twist axes are modeled.
 - `RESET` sets every leg to (0, −25, +90). `Angles()` gives (0, 0, 0).
   To change a dimension across tools, edit the default on `Design`.
+
+## STEP
+
+[Pentabot.step](Pentabot.step) is the reset assembly. Export an arbitrary pose
+and reopen it with OCP CAD Viewer running in the project terminal environment
+
+```sh
+.venv/bin/python - <<'PY'
+from pentabot import Design, RESET, Angles
+angles = list(RESET)
+angles[2] = Angles(48, 15, -70)
+Design(upper_length=180).pose(angles).export_step("trial.step")
+PY
+.venv/bin/python -c 'from build123d import import_step; from ocp_vscode import show; show(import_step("trial.step"))'
+```
+
+Use `Design().pose().export_step("Pentabot.step")` to regenerate the reference.
+Alternatively open the file with FreeCAD. Expect 11 named solids, including
+a 100 mm body. Measure cylindrical spans between cap centres. The example
+changes L3 and extends every upper span to 180 mm. Check both round trips
+with `.venv/bin/python -m pytest -q tests/test_step.py`.
