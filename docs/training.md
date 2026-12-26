@@ -112,3 +112,39 @@ Torque and speed peaks are sampled across all joints at 50 Hz. Mechanical
 power sums absolute torque × velocity across joints. It excludes electrical
 losses and can miss peaks between samples. These values describe the current
 policy and cannot size hardware for a successful gait yet.
+
+## First translation experiment
+
+On the T480, seed 42 ran for 65,536 steps and resumed twice for 131,072
+additional steps each. All three checkpoints were scored against the same
+five distinct requests near ±0.16 m/s. Every controller failed the stage.
+The fraction column counts half-second intervals meeting all criteria.
+
+| Controller | Translation error (m/s) | Yaw error (rad/s) | Successful intervals | Body contact time |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed targets | 0.163 | 0.000 | 0% | 0% |
+| Untrained PPO | 0.163 | 0.011 | 0% | 0% |
+| 65,536 | 0.140 | 0.085 | 3.75% | 2.3% |
+| 196,608 | 0.125 | 0.094 | 25% | 0.2% |
+| 327,680 | 0.113 | 0.113 | 25% | 0% |
+
+At 327,680 steps the policy moved in the requested direction for part of
+each trial. On seed 20271 the target was −0.145 m/s along X. It reached
+−0.63 m in eight seconds against a requested −1.16 m. Several joints
+approached their stops and it lost forward motion in the last second.
+The separate 3 m/s probe had 2.983 m/s mean error. Keep training at stage 1.
+
+The five nominal trials at 327,680 steps reached the torque cap of 2.5 N·m
+and a sampled speed peak of 5.06 rad/s. Total absolute joint power averaged
+2.12 W and peaked at 21.43 W. Larger speeds under impact occurred at earlier
+checkpoints. For a feasibility review, check saturation duration, thermal
+load, estimator drift and contact assumptions again after sustained locomotion.
+
+The local checkpoint and replay from this experiment are available with
+
+```sh
+ckpt=runs/translation/step-000327680
+.venv/bin/python simulate.py --policy "$ckpt"
+.venv/bin/python simulate.py --replay "$ckpt/evaluation/policy-1.npz"
+.venv/bin/python train.py --resume "$ckpt" --out runs/next --steps 131072
+```

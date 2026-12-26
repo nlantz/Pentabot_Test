@@ -24,7 +24,7 @@ class Controller:
             return
         base = DummyVecEnv([lambda: self.env])
         if baseline == "policy":
-            self.norm = VecNormalize.load(checkpoint / "normalization.pkl", base)
+            self.norm = VecNormalize.load(str(checkpoint / "normalization.pkl"), base)
             self.policy = PPO.load(checkpoint / "policy.zip", device="cpu")
         else:
             self.norm = VecNormalize(base, norm_reward=False)

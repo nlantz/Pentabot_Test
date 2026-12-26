@@ -60,7 +60,7 @@ def train(args):
     (path / "run.json").write_text(json.dumps(meta, indent=2))
     base = workers(args.workers, stage, config)
     if previous:
-        env = VecNormalize.load(previous / "normalization.pkl", base)
+        env = VecNormalize.load(str(previous / "normalization.pkl"), base)
         policy = PPO.load(previous / "policy.zip", env=env, device="cpu")
         policy.set_random_seed(args.seed + policy.num_timesteps)
     else:
@@ -86,7 +86,7 @@ def train(args):
                 checkpoint = path / f"step-{n:09d}"
                 checkpoint.mkdir()
                 policy.save(checkpoint / "policy.zip")
-                env.save(checkpoint / "normalization.pkl")
+                env.save(str(checkpoint / "normalization.pkl"))
                 (checkpoint / "run.json").write_text(json.dumps(meta, indent=2))
                 print(f"Saved {checkpoint}", flush=True)
                 last_save = n
