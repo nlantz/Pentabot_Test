@@ -1,0 +1,114 @@
+# CPU training and playback
+
+From the repository root, use the local Python environment in the
+[Ubuntu setup](../README.md#ubuntu-setup). The optional requirements include
+CPU PyTorch and Stable-Baselines3. Run the first stage with
+
+```sh
+.venv/bin/python -m pip install -r requirements-rl.txt
+.venv/bin/python train.py --benchmark
+.venv/bin/python train.py --out runs/first
+```
+
+The benchmark runs 1,000 random control frames per worker without rendering.
+The first T480 run (i7-8650U) measured 499, 723 and 1,138 aggregate control
+steps/s with one, two and four workers. Actual PPO throughput depends on CPU
+load, temperature and update cost. Four workers are the default on Ubuntu.
+Use `--workers 1` to leave more CPU available. Training is headless and uses
+one PyTorch thread. No network service or cloud credentials are required.
+
+## Checkpoint workflow
+
+The default run requests 65,536 control steps. PPO updates after 256 steps
+per worker, so budgets and save intervals round up to full rollouts.
+Checkpoints appear under the new output directory every 16,384 steps and
+at the end. Each includes policy and optimizer state, observation normalization,
+configuration, seed, stage and parent checkpoint. Monitor `progress.csv` for
+mean episode return and update statistics. Ctrl+C during learning requests
+a checkpoint after the current update and exits. Wait for the saved path.
+
+Use only trusted locally generated checkpoints. The following commands
+assume the first run completed. Substitute the actual printed path if paused.
+
+```sh
+ckpt=runs/first/step-000065536
+.venv/bin/python evaluate.py "$ckpt"
+.venv/bin/python simulate.py --policy "$ckpt"
+.venv/bin/python simulate.py --replay "$ckpt/evaluation/policy-1.npz"
+.venv/bin/python train.py --resume "$ckpt" --out runs/more --steps 131072
+```
+
+A resumed run starts fresh episodes with a seed offset by the checkpoint's
+total steps. It does not reproduce the exact interrupted trajectory. Use
+a new output directory each time. Preserve the project revision, environment,
+checkpoint folder and run CSV together when transferring to another CPU.
+The local `runs/` tree is ignored by Git.
+
+Live playback starts with positive world X translation. Use **W/S** to adjust
+vx, **A/D** to adjust vy, **Q/E** to adjust yaw rate, **X** for a stop command,
+**P** to push, **I** for an inverted reset, **R** for a normal reset and
+**Space** to pause. Commands are requests. A weak policy can ignore them.
+Trace playback shows the saved poses without recomputing the policy, ends
+at the last frame, and supports **R** and **Space**.
+
+## What the policy sees
+
+The 80 observations use SI units. World +Z stays vertical even upside down.
+The body frame follows the CAD axes. The fixed world X and Y axes define
+commands with no preferred body heading. Positive yaw is right-handed about
+world +Z. The gyro projects onto that axis to score yaw without Euler angles.
+
+| Input | Count | Potential hardware source |
+| --- | ---: | --- |
+| Joint angles and velocities | 30 | Encoders and filtered differences |
+| Unit gravity and world +X in body coordinates | 6 | IMU attitude estimator with heading reference |
+| World linear velocity and body angular velocity | 6 | Contact-aided inertial odometry and gyroscope |
+| Rounded foot contacts | 5 | Foot switches, load cells or inferred contact |
+| Position targets and previous actions | 30 | Controller memory |
+| vx, vy, yaw-rate command | 3 | Operator or navigation input |
+
+The simulator gives ideal velocity, attitude and contact measurements.
+Heading drift, slip, noise and latency remain unmodeled. `Locomotion.observe`
+is the boundary for later sensor substitutions. Body contact, penetration
+diagnostics, torque and power stay outside the observation vector.
+
+Every 20 ms the 15 bounded actions increment the held servo targets by up
+to 0.05 rad. Zero action holds the existing targets. The reward tracks an
+exponentially smoothed planar velocity and yaw rate together. It subtracts
+small normalized torque and action-change costs and a penalty ramping up
+with consecutive body contact. There is no gait template, side preference,
+foot order or fall termination. Episodes last eight seconds. Numerical
+warnings abort the run instead of supplying a training reward.
+
+## Advancement and evaluation
+
+[training.json](../training.json) sets the command ranges, timing, test seeds
+and criteria. A checkpoint retains its own copy. Train the same stage until
+the held-out report passes, then supply `--stage 2` on resume and continue
+in order. Later stages retain all earlier evaluation suites.
+
+1. Translate along either sign of world X at 0.16 m/s from reset. Held-out
+   commands vary by up to 10% around this speed.
+2. Change planar direction and speed up to 0.25 m/s, including stops.
+3. Combine up to 0.30 m/s and ±0.70 rad/s, including pure turning.
+4. Add collapsed, inverted and random starts.
+5. Add 100 ms horizontal pushes of 30 N.
+
+Evaluation uses five held-out seeds per stage, a fixed-target hold and a
+fresh untrained PPO controller. A separate 3 m/s stress request is excluded
+from advancement. Each 0.5 s interval must average within 0.08 m/s and
+0.25 rad/s of the command and have no body contact to count as successful.
+A trial requires 80% successful intervals, no continuous body contact of
+0.4 s or longer, and two consecutive successful intervals beginning within
+2 s of the start or push. At least four of five trials must pass for **each**
+stage evaluated. Check the result before advancing. The CLI permits explicit
+stage selection for experiments.
+
+See `evaluation/results.json` for per-trial mean errors, tracking fraction,
+contact duration, time to regain tracking, effort and peak loads.
+`learning.png` in the run directory plots the logged return. Each controller
+saves a representative trace per scenario, with suffix 6 for stress.
+Torque and speed peaks are sampled across all joints at 50 Hz. Mechanical
+power sums absolute torque × velocity across joints. It excludes electrical
+losses and can miss peaks between samples. These values describe the current
+policy and cannot size hardware for a successful gait yet.

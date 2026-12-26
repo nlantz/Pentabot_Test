@@ -17,6 +17,10 @@ python3 -m venv .venv
 
 The pinned environment includes build123d, ocp-vscode, MuJoCo, pytest and mypy.
 
+For headless CPU training, evaluation and interactive policy playback see
+[Training and replay](docs/training.md). Install the extra dependencies there
+before running the learning tests.
+
 ## MuJoCo physics
 
 Run `.venv/bin/python simulate.py` after setup (rerun the pip command
@@ -28,8 +32,8 @@ world +X for 100 ms. The camera follows the body. Try
 `.venv/bin/python simulate.py --demo` for a four-second drop, L1 knee
 movement and push. The inspector below is still useful for exact static poses.
 
-[physics.py](physics.py) builds a free base and capsule links from the shared
-straight pose. MuJoCo infers inertia from solid shape and specified mass.
+[physics.py](physics.py) builds a free base and capsule links from the
+shared mounting coordinates and link dimensions. MuJoCo infers inertia from solid shape and specified mass.
 Metres, kilograms, seconds and radians apply at runtime. +Z is up in the
 world. Each 20 ms control interval contains 20 implicitfast steps. Ground
 sliding friction is 0.9. Feet are the lower end caps. A contact near a cap
