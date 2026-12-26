@@ -102,3 +102,42 @@ Alternatively open the file with FreeCAD. Expect 11 named solids, including
 a 100 mm body. Measure cylindrical spans between cap centres. The example
 changes L3 and extends every upper span to 180 mm. Check both round trips
 with `.venv/bin/python -m pytest -q tests/test_step.py`.
+
+## Interference checks
+
+```python
+from pentabot import Angles, Design, RESET
+
+design = Design()
+print(design.pose().interferences())  # []
+angles = list(RESET)
+angles[0] = Angles(90, -25, 90)
+print(design.pose(angles).interferences())  # [('L1 lower', 'L2 upper')]
+```
+
+Each row starts from reset, with **Symmetric** off. Change just the
+indicated L1 slider. All other legs stay at (0, −25, +90).
+
+| Motion | L1 (yaw, pitch, knee) in degrees | Expected pair |
+| --- | --- | --- |
+| Reset | (0, −25, +90) | Clear |
+| Pitch | (0, +110, +90) | Body and L1 upper |
+| Knee | (0, −25, +140) | L1 upper and L1 lower |
+| Yaw | (+90, −25, +90) | L1 lower and L2 upper |
+
+The model checks the current pose, without sweeping the path between
+poses. Each sphere or rounded cylinder is exactly the volume within
+its radius of its centre point or axis segment. For unrelated links and
+the body, Open CASCADE measures the shortest distance between those
+points and segments. Tangency is clear (distance tolerance 10⁻⁷ mm).
+The shoulder is tangent at reset and has no exempt body volume. An
+offset smaller than the link radius can cause even reset to interfere.
+
+The knee is an abstract joint. Allow the connected links to overlap
+only inside a sphere of radius **one link diameter** (15 mm here) about
+their common pivot. On that sphere each cylindrical span covers a
+30° half-angle around its direction from the knee. Overlapping patches
+imply penetration outside the sphere. Shorter spans can cover less
+because of the rounded cap. In this design knee folds beyond ±120°
+interfere despite the ±150° nominal range. The chosen joint region is
+a design assumption to review before any hardware or simulation work.

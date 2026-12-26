@@ -4,11 +4,13 @@ from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import lru_cache
-from math import isfinite
+from itertools import combinations
+from math import acos, isfinite, pi, sqrt
 from pathlib import Path
 
-from build123d import Axis, Compound, Plane, Solid, Vector, export_step
+from build123d import Axis, Compound, Edge, Plane, Solid, Vector, Vertex, export_step
 
+TOLERANCE_MM = 1e-7
 LEGS = 5
 LIMITS = {"yaw": 90, "pitch": 120, "knee": 150}
 
@@ -61,6 +63,25 @@ class Leg:
     upper: Component
     lower: Component
 
+    def overlaps_beyond_knee(self) -> bool:
+        """Test whether both capsules penetrate the same patch of pivot sphere."""
+        # An axis and its radius-r capsule cut a circular patch on the
+        # radius-2r sphere around the knee. Normally its half-angle is 30°.
+        # For very short links the end cap limits the patch instead.
+        r = self.upper.radius
+
+        def half_angle(length: float) -> float:
+            if length >= sqrt(3) * r:
+                return pi / 6
+            return acos((length**2 + 3 * r**2) / (4 * r * length))
+
+        incoming = self.upper.start - self.upper.end
+        outgoing = self.lower.end - self.lower.start
+        if min(incoming.length, outgoing.length) <= r:
+            return False
+        separation = incoming.get_angle(outgoing) * pi / 180
+        return separation + TOLERANCE_MM / r < half_angle(incoming.length) + half_angle(outgoing.length)
+
 
 @dataclass(frozen=True)
 class Pose:
@@ -78,6 +99,23 @@ class Pose:
     @property
     def assembly(self) -> Compound:
         return Compound(label="Pentabot", children=[p.solid for p in self.parts])
+
+    def interferences(self) -> list[tuple[str, str]]:
+        """Return penetrating component pairs. Tangency is clear."""
+        parts = self.parts
+        axes = [Vertex(p.start) if p == self.body else Edge.make_line(p.start, p.end)
+                for p in parts]
+        knees = {(leg.upper, leg.lower): leg for leg in self.legs}
+        hits = []
+        for i, j in combinations(range(len(parts)), 2):
+            a, b = parts[i], parts[j]
+            if (a, b) in knees:
+                overlap = knees[a, b].overlaps_beyond_knee()
+            else:
+                overlap = axes[i].distance_to(axes[j]) < a.radius + b.radius - TOLERANCE_MM
+            if overlap:
+                hits.append((a.name, b.name))
+        return hits
 
     def export_step(self, path: str | Path) -> None:
         # STEP stores names on shape definitions. Give each occurrence its own.
