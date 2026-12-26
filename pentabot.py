@@ -5,7 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
-from math import acos, isfinite, pi, sqrt
+from math import acos, degrees, isfinite, pi, sqrt
 from pathlib import Path
 
 from build123d import Axis, Compound, Edge, Plane, Solid, Vector, Vertex, export_step
@@ -68,8 +68,9 @@ class Leg:
     upper: Component
     lower: Component
 
-    def overlaps_beyond_knee(self) -> bool:
-        """Test whether both capsules penetrate the same patch of pivot sphere."""
+    @property
+    def knee_clearance_deg(self) -> float:
+        """Largest fold without interference outside the pivot sphere."""
         # An axis and its radius-r capsule cut a circular patch on the
         # radius-2r sphere around the knee. Normally its half-angle is 30°.
         # For very short links the end cap limits the patch instead.
@@ -83,9 +84,13 @@ class Leg:
         incoming = self.upper.start - self.upper.end
         outgoing = self.lower.end - self.lower.start
         if min(incoming.length, outgoing.length) <= r:
-            return False
-        separation = incoming.get_angle(outgoing) * pi / 180
-        return separation + TOLERANCE_MM / r < half_angle(incoming.length) + half_angle(outgoing.length)
+            return 180
+        return 180 - degrees(half_angle(incoming.length) + half_angle(outgoing.length))
+
+    def overlaps_beyond_knee(self) -> bool:
+        upper = self.upper.end - self.upper.start
+        lower = self.lower.end - self.lower.start
+        return upper.get_angle(lower) > self.knee_clearance_deg + degrees(TOLERANCE_MM / self.upper.radius)
 
 
 @dataclass(frozen=True)

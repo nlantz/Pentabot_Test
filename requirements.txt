@@ -68,3 +68,8 @@ wcwidth==0.9.6
 webcolors==24.8.0
 websockets==17.4
 wrapt==2.5.2
+glfw==2.11.1
+mujoco==4.2.0
+mujoco-core==4.2.0
+mujoco-studio==4.2.0
+mujoco-studio-wasm==4.2.0

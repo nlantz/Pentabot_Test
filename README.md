@@ -1,7 +1,7 @@
-# Pentabot mechanical review
+# Pentabot
 
-Five identical legs, 15 independent revolute joints. This handoff ends at
-mechanical approval. The preview pose is a visual reference only.
+Five identical legs, 15 independent revolute joints. The mechanical review
+is approved. The reference pose is a starting point only.
 
 ## Ubuntu setup
 
@@ -15,7 +15,43 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-The pinned environment includes build123d, ocp-vscode, pytest and mypy.
+The pinned environment includes build123d, ocp-vscode, MuJoCo, pytest and mypy.
+
+## MuJoCo physics
+
+Run `.venv/bin/python simulate.py` after setup (rerun the pip command
+if upgrading the original mechanical environment). Expand **Control** on
+the right for 15 position targets in radians, in the same order as CAD.
+Use **Space** to pause, **R** for reset, **D** to drop from 18 cm above
+the floor, **I** for an inverted start and **P** for a 30 N push along
+world +X for 100 ms. The camera follows the body. Try
+`.venv/bin/python simulate.py --demo` for a four-second drop, L1 knee
+movement and push. The inspector below is still useful for exact static poses.
+
+[physics.py](physics.py) builds a free base and capsule links from the shared
+straight pose. MuJoCo infers inertia from solid shape and specified mass.
+Metres, kilograms, seconds and radians apply at runtime. +Z is up in the
+world. Each 20 ms control interval contains 20 implicitfast steps. Ground
+sliding friction is 0.9. Feet are the lower end caps. A contact near a cap
+counts as a foot flag. Neighbor collisions are active and explicit shoulder
+pairs restore body contact with low pivot friction. The knee joint uses the
+CAD clearance angle as a compliant stop (120°), while a target can still
+request 150°. This avoids contact forces at the shared pivot.
+
+Provisional `Servo()` defaults are 2.5 N·m torque, 6 rad/s no-load speed,
+35 N·m/rad stiffness and 0.65 N·m·s/rad damping. Each substep bounds target
+lead so commanded torque brakes beyond the speed limit. External impacts
+can back-drive faster. The solver never clips measured joint velocities.
+A 0.001 kg·m² armature and 0.025 N·m·s/rad viscous loss per hinge are
+estimates. These are experimental settings, not measured hardware ratings.
+
+Run `.venv/bin/python -m pytest -q tests/test_physics.py` for CAD agreement,
+contact, loaded servo and disturbance checks. During development a seed-18
+stress run sampled random full-range targets every 200 ms for 10 seconds
+each from reset and inverted. Peak sampled penetration was 2.8 mm at
+50 Hz with no solver warnings. Brief impacts can be deeper. The ground is
+rigid with numerical contact compliance.
+
 
 ## Inspect on Ubuntu
 
