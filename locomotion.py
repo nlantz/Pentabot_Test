@@ -18,7 +18,14 @@ class Locomotion(gym.Env):
             raise ValueError("Choose stage 1 through 5")
         self.stage, self.config = stage, config
         self.robot = Robot()
-        self.action_space = gym.spaces.Box(-1., 1., (15,), np.float32)
+        self.coordination = (np.asarray(config["coordination"], dtype=float)
+                             if "coordination" in config else None)
+        if self.coordination is not None:
+            shape = (2, 2 * self.robot.model.nu + 1)
+            if self.coordination.shape != shape or not np.isfinite(self.coordination).all():
+                raise ValueError(f"Expected finite coordination weights of shape {shape}")
+        self.span = np.ptp(self.robot.model.actuator_ctrlrange, axis=1)
+        self.action_space = gym.spaces.Box(-1., 1., (self.robot.model.nu,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (80,), np.float32)
 
     def sample_command(self):
@@ -62,6 +69,7 @@ class Locomotion(gym.Env):
             self.robot.reset([Angles(0, -45, 115)] * LEGS, orientation=rotation)
         else:
             self.robot.reset(orientation=rotation)
+        self.origin = self.robot.data.ctrl.copy()
         self.steps = 0
         self.contact_steps = 0
         self.previous = np.zeros(15)
@@ -76,11 +84,26 @@ class Locomotion(gym.Env):
             self.robot.feet(), d.ctrl, self.previous, self.command,
         )).astype(np.float32)
 
+    def _coordinated_action(self, residual):
+        # Temporal features have no leg labels, foot order or phase assignments.
+        vx = self.command[0]
+        weights = self.coordination[int(vx > 0)]
+        hz = 2. + .6 * np.tanh(weights[-1])
+        phase = self.steps * hz * PERIOD * 2 * np.pi
+        offset = .13 * (np.array([np.sin(phase), np.cos(phase)]) @ weights[:-1].reshape(2, -1))
+        strength = min(1., abs(vx) / self.config["speed_mps"][0])
+        reference = self.origin + strength * offset
+        # PPO can override every joint, with finer control near zero.
+        target = reference + (.15 + self.span * residual**2) * residual
+        return np.clip((target - self.robot.data.ctrl) / self.config["action_rad"], -1., 1.)
+
     def step(self, action):
         d, cfg = self.robot.data, self.config
         if self.training and self.stage == 5 and self.steps == cfg["push_step"]:
             self.robot.push(self.np_random.choice([-1, 1]) * cfg["force_n"])
         action = np.clip(action, -1., 1.)
+        if self.coordination is not None:
+            action = self._coordinated_action(action)
         d.ctrl[:] = np.clip(d.ctrl + cfg["action_rad"] * action,
                             *self.robot.model.actuator_ctrlrange.T)
         self.robot.step()

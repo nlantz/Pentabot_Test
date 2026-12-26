@@ -39,3 +39,38 @@ def test_seeded_rollouts_and_episode_timeout(stage):
             history.append(obs)
         histories.append(history)
     np.testing.assert_allclose(*histories)
+
+
+def test_learned_component_is_repeatable_and_respects_original_slew():
+    from locomotion import CONFIG
+
+    # A single nonzero cosine coefficient on the first joint for +X only.
+    weights = np.zeros((2, 31))
+    weights[1, 15] = 2.
+    env = Locomotion(config={**CONFIG, "coordination": weights.tolist()})
+    for speed in [.16, -.16, 0., .16]:
+        env.reset(options={"command": [speed, 0., 0.]})
+        ctrl = env.robot.data.ctrl.copy()
+        env.step(np.zeros(15))
+        delta = env.robot.data.ctrl - ctrl
+        assert delta[0] == pytest.approx(.05 if speed > 0 else 0.)
+        assert not delta[1:].any()
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_translation_prior_keeps_moving_in_the_last_two_seconds(direction):
+    import json
+    from pathlib import Path
+    from locomotion import CONFIG, PERIOD
+
+    asset = Path(__file__).parents[1] / "examples" / "translation.json"
+    env = Locomotion(config={**CONFIG, "coordination": json.loads(asset.read_text())})
+    speed = direction * CONFIG["speed_mps"][0]
+    env.reset(options={"command": [speed, 0., 0.]})
+    # Zero PPO correction isolates the learned component from further updates.
+    history = [env.step(np.zeros(15))[4] for _ in range(CONFIG["episode_steps"])]
+    for segment in (history, history[-round(2 / PERIOD):]):
+        average = np.mean([step["velocity"] for step in segment], axis=0)
+        assert np.linalg.norm(average[:2] - [speed, 0]) < CONFIG["translation_tolerance"]
+        assert abs(average[2]) < CONFIG["yaw_tolerance"]
+        assert np.mean([step["body"] for step in segment]) < .05

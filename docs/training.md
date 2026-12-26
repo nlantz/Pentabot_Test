@@ -17,6 +17,80 @@ load, temperature and update cost. Four workers are the default on Ubuntu.
 Use `--workers 1` to leave more CPU available. Training is headless and uses
 one PyTorch thread. No network service or cloud credentials are required.
 
+## Stage 1 after the plateau
+
+Use the local passing checkpoint to watch the robot or start stage 2.
+All checkpoints under `runs/` stay local.
+
+```sh
+ckpt=runs/stride/step-002085888
+.venv/bin/python simulate.py --policy "$ckpt"
+.venv/bin/python train.py --resume "$ckpt" --stage 2 --out runs/planar --steps 131072
+```
+
+The policy at 2,069,504 steps slowed down late in the episode. Limiting
+accumulated target error alone still failed both directions. Even holding
+still earned 201 points on a +0.164 m/s command. Use the [evaluation
+criteria](#advancement-and-evaluation) to judge progress.
+
+New runs use [learned coordination weights](../examples/translation.json).
+A CPU CMA-ES search explored whole sequences on the two stage 1 training
+commands, ±0.16 m/s. It fit one frequency and two coefficients per joint
+for each direction. This adds a periodic bias to exploration. The phase,
+amplitude, leg relationships and resulting foot contacts were learned
+without specifying a foot sequence. The search scored overlapping windows
+of velocity error, contact and the existing reward. It reranked candidates
+over eight seconds and refined them to reduce bursts of error. Search
+simulations are separate from the PPO step counter.
+
+The controller combines these time features with feedback from PPO. The
+periodic part starts relative to the episode's initial targets, scales with
+world X speed up to the training speed, and vanishes for zero vx. It has
+no direct Y or turn response. PPO can correct every joint across its range
+with finer resolution near zero. The same final slew, torque and speed
+limits apply. A zero PPO correction follows the learned component. The
+fixed-target and untrained evaluation baselines receive no learned weights.
+
+Resuming preserves the controller stored in the checkpoint. Older runs retain
+the original incremental actions. To convert an old stage 1 policy once,
+use the following command with a fresh output directory.
+
+```sh
+.venv/bin/python train.py --resume runs/next5/step-002069504 \
+  --coordination examples/translation.json --out runs/reproduce --steps 16384
+```
+
+Conversion keeps the learned hidden layers, critic and normalization. It
+resets the actor output layer, exploration scale and optimizer state for
+the new action meaning. It uses a 0.00003 learning rate and 0.01 target KL
+to limit disruptive updates. The learned weights are embedded in the new
+checkpoint's run.json. Pass `--plain` for a new incremental PPO run.
+To repeat the search independently of PPO, install the RL requirements
+and run
+
+```sh
+OPENBLAS_NUM_THREADS=1 .venv/bin/python coordination.py --out runs/search/initial.json
+OPENBLAS_NUM_THREADS=1 .venv/bin/python coordination.py --refine runs/search/initial.json --out runs/search/refined.json
+```
+
+### Measured results
+
+| Five stage 1 trials | Original 2,069,504 | Converted 2,085,888 |
+| --- | ---: | ---: |
+| Trials passed | 0 / 5 | 5 / 5 |
+| Successful half-second intervals | 37.5% | 93.75% |
+| Mean translation error | 0.102 m/s | 0.037 m/s |
+| Mean yaw error | 0.099 rad/s | 0.123 rad/s |
+| Body contact time | 1.6% | 0% |
+| Mean absolute mechanical joint power | 3.2 W | 11.4 W |
+
+The second controller also passed five fresh stage 1 seeds (90451–90455)
+with 0.036 m/s mean error. It passed three of four extended 20-second
+checks. At +0.16 m/s only 72.5% of intervals passed over 20 seconds.
+The 3 m/s stress request remained unreachable. Higher power and yaw error
+need attention. These tests cover translation from reset. Arbitrary planar
+commands, turns and recovery still need training.
+
 ## Watch progress
 
 In a second terminal run `.venv/bin/python monitor.py` from the project root.
@@ -86,10 +160,10 @@ is the boundary for later sensor substitutions. Body contact, penetration
 diagnostics, torque and power stay outside the observation vector.
 
 Every 20 ms the 15 bounded actions increment the held servo targets by up
-to 0.05 rad. Zero action holds the existing targets. The reward tracks an
+to 0.05 rad. In plain mode zero action holds existing targets. The reward tracks an
 exponentially smoothed planar velocity and yaw rate together. It subtracts
 small normalized torque and action-change costs and a penalty ramping up
-with consecutive body contact. There is no gait template, side preference,
+with consecutive body contact. The reward specifies no gait, side preference,
 foot order or fall termination. Episodes last eight seconds. Numerical
 warnings abort the run instead of supplying a training reward.
 
@@ -126,7 +200,7 @@ power sums absolute torque × velocity across joints. It excludes electrical
 losses and can miss peaks between samples. These values describe the current
 policy and cannot size hardware for a successful gait yet.
 
-## First translation experiment
+## First translation experiment (historical)
 
 On the T480, seed 42 ran for 65,536 steps and resumed twice for 131,072
 additional steps each. All three checkpoints were scored against the same

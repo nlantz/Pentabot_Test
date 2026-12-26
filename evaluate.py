@@ -18,7 +18,11 @@ class Controller:
 
         torch.set_num_threads(1)
         self.run = json.loads((checkpoint / "run.json").read_text())
-        self.env = Locomotion(self.run["stage"], self.run["config"])
+        config = self.run["config"].copy()
+        if baseline != "policy":
+            # Baselines must not inherit any trained component.
+            config.pop("coordination", None)
+        self.env = Locomotion(self.run["stage"], config)
         self.baseline = baseline
         if baseline == "hold":
             return
