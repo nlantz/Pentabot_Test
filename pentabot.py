@@ -1,0 +1,113 @@
+"""Pentabot mechanical model. Positions in mm, masses in kg, angles in degrees."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import lru_cache
+from math import isfinite
+
+from build123d import Axis, Compound, Plane, Solid, Vector
+
+LEGS = 5
+LIMITS = {"yaw": 90, "pitch": 120, "knee": 150}
+
+
+@dataclass(frozen=True)
+class Angles:
+    yaw: float = 0
+    pitch: float = 0
+    knee: float = 0
+
+    def __post_init__(self) -> None:
+        for name, limit in LIMITS.items():
+            if not -limit <= getattr(self, name) <= limit:
+                raise ValueError(f"{name} must be within ±{limit}°")
+
+
+RESET = (Angles(0, -25, 90),) * LEGS
+
+
+@lru_cache
+def _blank(radius: float, length: float) -> Solid:
+    """Capsule along local Z, with end cap centres on the pivots."""
+    base = Solid.make_sphere(radius)
+    if length == 0:
+        return base
+    return Solid.make_cylinder(radius, length).fuse(
+        base, Solid.make_sphere(radius, Plane((0, 0, length)))
+    )
+
+
+@dataclass(frozen=True)
+class Component:
+    name: str
+    start: Vector
+    end: Vector
+    radius: float
+    mass: float
+
+    @property
+    def solid(self) -> Solid:
+        delta = self.end - self.start
+        frame = Plane(self.start, z_dir=delta if delta.length else (0, 0, 1))
+        shape = _blank(self.radius, round(delta.length, 10)).moved(frame.location)
+        shape.label = self.name
+        return shape
+
+
+@dataclass(frozen=True)
+class Leg:
+    upper: Component
+    lower: Component
+
+
+@dataclass(frozen=True)
+class Pose:
+    body: Component
+    legs: tuple[Leg, ...]
+
+    @property
+    def parts(self) -> tuple[Component, ...]:
+        return (self.body, *(p for leg in self.legs for p in (leg.upper, leg.lower)))
+
+    @property
+    def mass(self) -> float:
+        return sum(p.mass for p in self.parts)
+
+    @property
+    def assembly(self) -> Compound:
+        return Compound(label="Pentabot", children=[p.solid for p in self.parts])
+
+
+@dataclass(frozen=True)
+class Design:
+    body_radius: float = 50
+    shoulder_offset: float = 7.5
+    link_radius: float = 7.5
+    upper_length: float = 150
+    lower_length: float = 150
+    body_mass: float = 1
+    link_mass: float = 0.1
+
+    def __post_init__(self) -> None:
+        for name, value in vars(self).items():
+            if not isfinite(value) or value < 0 or (value == 0 and name != "shoulder_offset"):
+                raise ValueError(f"Invalid {name}: {value}")
+
+    def pose(self, angles: Sequence[Angles] = RESET) -> Pose:
+        if len(angles) != LEGS:
+            raise ValueError(f"Expected {LEGS} angle triples")
+        body = Component("Body", Vector(), Vector(), self.body_radius, self.body_mass)
+        legs = []
+        for i, joint in enumerate(angles):
+            bearing = i * 360 / LEGS
+            shoulder = Vector(self.body_radius + self.shoulder_offset, 0, 0).rotate(Axis.Z, bearing)
+            heading = bearing + joint.yaw
+            upper = Vector(self.upper_length, 0, 0).rotate(Axis.Y, joint.pitch)
+            lower = Vector(self.lower_length, 0, 0).rotate(Axis.Y, joint.pitch + joint.knee)
+            knee = shoulder + upper.rotate(Axis.Z, heading)
+            foot = knee + lower.rotate(Axis.Z, heading)
+            legs.append(Leg(
+                Component(f"L{i+1} upper", shoulder, knee, self.link_radius, self.link_mass),
+                Component(f"L{i+1} lower", knee, foot, self.link_radius, self.link_mass),
+            ))
+        return Pose(body, tuple(legs))
