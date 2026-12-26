@@ -82,3 +82,18 @@ def test_knee_stop_blocks_nominal_command():
     robot.data.ctrl[2] = np.deg2rad(150)
     robot.step(500)
     assert 119 < np.rad2deg(robot.data.qpos[9]) < 122
+
+
+def test_push_impulse_survives_viewer_clearing_mouse_perturbations():
+    import mujoco as mj
+
+    robot = Robot()
+    robot.reset(clearance=2.)
+    robot.push(10, duration=.1)
+    for _ in range(8):
+        robot.step()
+        robot.data.xfrc_applied[:] = 0
+    mj.mj_forward(robot.model, robot.data)
+    mj.mj_subtreeVel(robot.model, robot.data)
+    # 1 N s divided by total mass 2 kg
+    assert robot.data.subtree_linvel[0, 0] == pytest.approx(.5, abs=1e-6)

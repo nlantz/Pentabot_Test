@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import atan2, degrees, isfinite
+from math import isfinite
 import xml.etree.ElementTree as ET
 
 import mujoco as mj
@@ -32,7 +32,6 @@ def radians(angles: Sequence[Angles]) -> np.ndarray:
 
 
 def _model(design: Design, servo: Servo) -> mj.MjModel:
-    straight = design.pose([Angles()] * LEGS)
     root = ET.Element("mujoco", model="Pentabot")
     ET.SubElement(root, "option", timestep=str(DT), integrator="implicitfast",
                   cone="elliptic", gravity="0 0 -9.81")
@@ -44,37 +43,35 @@ def _model(design: Design, servo: Servo) -> mj.MjModel:
     ET.SubElement(world, "geom", name="floor", type="plane", size="0 0 .05", rgba=".22 .28 .34 1")
     base = ET.SubElement(world, "body", name="Body")
     ET.SubElement(base, "freejoint")
-    ET.SubElement(base, "geom", name="Body", type="sphere", size=str(straight.body.radius * MM),
-                  mass=str(straight.body.mass), rgba=".85 .9 1 1")
+    ET.SubElement(base, "geom", name="Body", type="sphere", size=str(design.body_radius * MM),
+                  mass=str(design.body_mass), rgba=".85 .9 1 1")
     contact = ET.SubElement(root, "contact")
     actuators = ET.SubElement(root, "actuator")
-    for i, leg in enumerate(straight.legs, 1):
-        shoulder = leg.upper.start
-        azimuth = degrees(atan2(shoulder.Y, shoulder.X))
-        upper = ET.SubElement(base, "body", name=leg.upper.name,
+    for i, (azimuth, shoulder) in enumerate(design.mounts(), 1):
+        upper = ET.SubElement(base, "body", name=f"L{i} upper",
                               pos=" ".join(str(x * MM) for x in shoulder), euler=f"0 0 {azimuth}")
-        length = (leg.upper.end - shoulder).length * MM
-        lower = ET.SubElement(upper, "body", name=leg.lower.name, pos=f"{length} 0 0")
+        length = design.upper_length * MM
+        lower = ET.SubElement(upper, "body", name=f"L{i} lower", pos=f"{length} 0 0")
         for joint, limit in LIMITS.items():
             name = f"L{i} {joint}"
             body = lower if joint == "knee" else upper
-            stop = min(limit, leg.knee_clearance_deg) if joint == "knee" else limit
+            stop = min(limit, design.knee_clearance_deg) if joint == "knee" else limit
             ET.SubElement(body, "joint", name=name, type="hinge", range=f"{-stop} {stop}",
                           axis="0 0 1" if joint == "yaw" else "0 1 0")
             target = np.deg2rad(limit)
             ET.SubElement(actuators, "position", name=name, joint=name,
                           kp=str(servo.kp), kv=str(servo.kv),
                           ctrlrange=f"{-target} {target}", forcerange=f"{-servo.torque} {servo.torque}")
-        for body, part, color in [(upper, leg.upper, ".1 .8 .7 1"), (lower, leg.lower, ".4 .65 1 1")]:
-            span = (part.end - part.start).length * MM
-            ET.SubElement(body, "geom", name=part.name, type="capsule",
-                          fromto=f"0 0 0 {span} 0 0", size=str(part.radius * MM),
-                          mass=str(part.mass), rgba=color)
+        for body, span, color in [(upper, design.upper_length, ".1 .8 .7 1"),
+                                  (lower, design.lower_length, ".4 .65 1 1")]:
+            ET.SubElement(body, "geom", name=body.attrib["name"], type="capsule",
+                          fromto=f"0 0 0 {span * MM} 0 0", size=str(design.link_radius * MM),
+                          mass=str(design.link_mass), rgba=color)
         ET.SubElement(lower, "site", name=f"L{i} foot", pos=f"{design.lower_length * MM} 0 0",
                       size=".002", rgba="0 0 0 0")
         # Restore parent-child body contact. The knee instead has a geometric
         # fold stop because its two capsule caps always share a pivot volume.
-        ET.SubElement(contact, "pair", geom1="Body", geom2=leg.upper.name,
+        ET.SubElement(contact, "pair", geom1="Body", geom2=f"L{i} upper",
                       friction=".05 .05 .0001 .0001 .0001", solref="0.002 1", solimp=".98 .995 .001")
     return mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
 
@@ -94,7 +91,7 @@ class Robot:
               orientation=(1., 0., 0., 0.)) -> None:
         m, d = self.model, self.data
         mj.mj_resetData(m, d)
-        self.push_until = 0.
+        self.push_steps = 0
         d.qpos[3:7] = orientation
         d.qpos[7:] = d.ctrl[:] = radians(angles)
         mj.mj_forward(m, d)
@@ -107,8 +104,8 @@ class Robot:
 
     def push(self, force: float, duration: float = .1) -> None:
         """Apply a horizontal force at the body centre for a bounded time."""
-        self.data.xfrc_applied[1, 0] = force
-        self.push_until = self.data.time + duration
+        self.push_force = force
+        self.push_steps = round(duration / DT)
 
     def step(self, count: int = CONTROL_STEPS) -> None:
         m, d, servo = self.model, self.data, self.servo
@@ -116,16 +113,23 @@ class Robot:
         # Limit the position error so kp*error - kv*velocity always brakes
         # beyond the no-load speed. Impacts can still back-drive the joint.
         lead = servo.speed * servo.kv / servo.kp
+        # The viewer owns xfrc_applied for mouse interactions. The free
+        # joint's X coordinate applies an independent force at the origin.
+        external = d.qfrc_applied[0]
         for _ in range(count):
-            if d.time >= self.push_until:
-                d.xfrc_applied[1, 0] = 0
+            if self.push_steps > 0:
+                d.qfrc_applied[0] = external + self.push_force
+                self.push_steps -= 1
+            else:
+                d.qfrc_applied[0] = external
             q = d.qpos[7:]
             d.ctrl[:] = np.clip(target, q - lead, q + lead)
             mj.mj_step(m, d)
+        d.qfrc_applied[0] = external
         d.ctrl[:] = target
 
     def feet(self) -> np.ndarray:
-        flags = np.zeros(LEGS, dtype=bool)
+        flags: np.ndarray = np.zeros(LEGS, dtype=bool)
         for contact in self.data.contact:
             if self.floor in contact.geom:
                 index = self.lower.get(int(contact.geom.sum() - self.floor))
