@@ -5,6 +5,7 @@ import csv
 import json
 from pathlib import Path
 
+from directional import DirectionalPolicy
 from locomotion import Locomotion, PERIOD
 
 import numpy as np
@@ -12,11 +13,6 @@ import numpy as np
 
 class Controller:
     def __init__(self, checkpoint: Path, baseline="policy"):
-        import torch
-        from stable_baselines3 import PPO
-        from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
-
-        torch.set_num_threads(1)
         self.run = json.loads((checkpoint / "run.json").read_text())
         config = self.run["config"].copy()
         if baseline != "policy":
@@ -26,6 +22,15 @@ class Controller:
         self.baseline = baseline
         if baseline == "hold":
             return
+        self.directional = None
+        if baseline == "policy" and "directional" in self.run:
+            self.directional = DirectionalPolicy(self.env, self.run["directional"])
+            return
+        import torch
+        from stable_baselines3 import PPO
+        from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+
+        torch.set_num_threads(1)
         base = DummyVecEnv([lambda: self.env])
         if baseline == "policy":
             self.norm = VecNormalize.load(str(checkpoint / "normalization.pkl"), base)
@@ -39,6 +44,8 @@ class Controller:
     def action(self):
         if self.baseline == "hold":
             return np.zeros(15)
+        if self.directional is not None:
+            return self.directional.action(self.env.observe(), self.env.steps)
         obs = self.norm.normalize_obs(self.env.observe())
         return self.policy.predict(obs, deterministic=True)[0]
 
@@ -119,13 +126,29 @@ def trial(controller, stage, seed, output):
         values = [record[name] for record in info]
         report[f"mean_{name}"] = float(np.mean(values))
         report[f"max_{name}"] = float(np.max(values))
+    traces = []
     if seed == cfg["evaluation_seeds"][0]:
-        np.savez_compressed(output / f"{controller.baseline}-{stage}.npz",
-                            qpos=frames, commands=commands, velocity=motion, body=body)
+        traces.append(f"{controller.baseline}-{stage}")
+    if stage == 4 and controller.baseline == "policy":
+        # Keep an example of each recovery, including the upside-down start.
+        traces.append(f"policy-4-{next(iter(options))}")
+    for name in traces:
+        np.savez_compressed(output / f"{name}.npz", qpos=frames, commands=commands,
+                            velocity=motion, body=body, push_step=event)
     return dict(controller=controller.baseline, stage=stage, seed=seed, **report)
 
 
-def evaluate(checkpoint: Path):
+def criteria_met(rows, stage, cfg):
+    for required in range(1, stage + 1):
+        trials = [r for r in rows if r["controller"] == "policy" and r["stage"] == required]
+        if sorted(r["seed"] for r in trials) != sorted(cfg["evaluation_seeds"]):
+            return False
+        if np.mean([r["passed"] for r in trials]) < cfg["pass_fraction"]:
+            return False
+    return True
+
+
+def evaluate(checkpoint: Path) -> bool:
     output = checkpoint / "evaluation"
     output.mkdir(exist_ok=True)
     results = []
@@ -140,10 +163,9 @@ def evaluate(checkpoint: Path):
                   "/", len(rows), "translation MAE", np.mean([r["translation_error"] for r in rows]),
                   flush=True)
     (output / "results.json").write_text(json.dumps(results, indent=2))
-    scored = [r for r in results if r["controller"] == "policy" and r["stage"] < 6]
-    advance = all(np.mean([r["passed"] for r in scored if r["stage"] == stage])
-                  >= cfg["pass_fraction"] for stage in range(1, controller.env.stage + 1))
-    print("Criteria met" if advance else "Stay at current stage")
+    advance = criteria_met(results, controller.env.stage, cfg)
+    print("Criteria met" if advance else "Stay at current stage", flush=True)
+    return advance
 
 
 def plot(run: Path):
