@@ -41,6 +41,27 @@ and Home/End for the nominal extremes.
    verify independence. Recheck it and reset. Expect the original
    view, values and independent mode.
 
+### Mechanical approval walkthrough
+
+Use **Reset pose**, leave **Symmetric** off and focus L1 Knee.
+Press End then Page Down once for +140°. Both L1 links turn red.
+Page Down twice to +120° to clear the warning without resetting.
+For the other cases, reset first and follow the table in
+[Interference checks](#interference-checks). The viewer permits blocked
+angles for inspection. The top-right list shows every intersecting pair.
+Scroll there when more than two pairs are present.
+
+| [Clear reset](docs/review/reset.png) | [Knee +140°](docs/review/hit-knee.png) |
+| --- | --- |
+| ![Clear pose](docs/review/reset.png) | ![L1 upper and lower interfere](docs/review/hit-knee.png) |
+
+These captures are from the Ubuntu 24.04 Qt window. Qt Test supplied keyboard
+and pointer events for the walkthrough. Visual checks covered the starting
+view, knee motion, the three highlighted pairs, and symmetric interference.
+At +150° on all knees the list has five pairs. Reset restored a pixel-identical
+starting view. The STEP file is [here](Pentabot.step).
+
+
 
 ## CAD preview
 
@@ -121,9 +142,9 @@ indicated L1 slider. All other legs stay at (0, −25, +90).
 | Motion | L1 (yaw, pitch, knee) in degrees | Expected pair |
 | --- | --- | --- |
 | Reset | (0, −25, +90) | Clear |
-| Pitch | (0, +110, +90) | Body and L1 upper |
+| [Pitch](docs/review/hit-pitch.png) | (0, +110, +90) | Body and L1 upper |
 | Knee | (0, −25, +140) | L1 upper and L1 lower |
-| Yaw | (+90, −25, +90) | L1 lower and L2 upper |
+| [Yaw](docs/review/hit-yaw.png) | (+90, −25, +90) | L1 lower and L2 upper |
 
 The model checks the current pose, without sweeping the path between
 poses. Each sphere or rounded cylinder is exactly the volume within

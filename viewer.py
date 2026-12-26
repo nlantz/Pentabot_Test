@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 BODY = "#e8f1ff"
 UPPER = "#30d9c1"
 LOWER = "#8cbaff"
+ALERT = "#ff6249"
 
 
 class Scene(gl.GLViewWidget):
@@ -87,13 +88,13 @@ class Scene(gl.GLViewWidget):
         super().resizeGL(width, height)
         self.home()
 
-    def display(self, pose: Pose):
+    def display(self, pose: Pose, colliding: set[str]):
         colors = [BODY] + [UPPER, LOWER] * LEGS
         for part, mesh, color in zip(pose.parts, self.meshes, colors):
             placement = part.solid.location.wrapped.Transformation()
             rows = [[placement.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
             mesh.setTransform(Transform3D(rows + [[0, 0, 0, 1]]))
-            mesh.setColor(QColor(color).getRgbF())
+            mesh.setColor(QColor(ALERT if part.name in colliding else color).getRgbF())
         self.feet = [QVector3D(*leg.lower.end) for leg in pose.legs]
 
 
@@ -130,8 +131,21 @@ class Inspector(QWidget):
         left = QVBoxLayout()
         left.setContentsMargins(20, 20, 12, 18)
         layout.addLayout(left, 1)
-        left.addWidget(styled_label("Pentabot", "title"))
-        left.addWidget(styled_label("Mechanical review   /   15 DOF", "muted"))
+        top = QHBoxLayout()
+        title = QVBoxLayout()
+        title.addWidget(styled_label("Pentabot", "title"))
+        title.addWidget(styled_label("Mechanical review   /   15 DOF", "muted"))
+        top.addLayout(title)
+        top.addStretch()
+        self.report = QLabel()
+        self.report.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        status = QScrollArea()
+        status.setFrameShape(QFrame.Shape.NoFrame)
+        status.setWidgetResizable(True)
+        status.setWidget(self.report)
+        status.setFixedSize(310, 64)
+        top.addWidget(status)
+        left.addLayout(top)
         self.scene = Scene(design.pose())
         left.addWidget(self.scene, 1)
         footer = QHBoxLayout()
@@ -198,7 +212,17 @@ class Inspector(QWidget):
             self.values[key].setText(f"{slider.value():+d}°")
         angles = [Angles(**{name: self.sliders[i, name].value() for name in LIMITS})
                   for i in range(LEGS)]
-        self.scene.display(self.design.pose(angles))
+        pose = self.design.pose(angles)
+        pairs = pose.interferences()
+        self.scene.display(pose, {name for pair in pairs for name in pair})
+        if pairs:
+            summary = f"●   Interference   /   {len(pairs)}"
+            lines = [f"{a}   ×   {b}" for a, b in pairs]
+            self.report.setText("\n".join([summary, *lines]))
+            self.report.setStyleSheet(f"color: {ALERT}; font-weight: bold")
+        else:
+            self.report.setText("●   Clear pose")
+            self.report.setStyleSheet(f"color: {UPPER}; font-weight: bold")
 
     def reset(self):
         self.symmetric.setChecked(False)
@@ -217,3 +241,6 @@ if __name__ == "__main__":
     inspector = Inspector(Design())
     inspector.show()
     app.exec()
+    # Release the window and its Qt callbacks before CAD bindings shut down.
+    del inspector
+    app.processEvents()
