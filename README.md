@@ -8,7 +8,8 @@ mechanical approval. The preview pose is a visual reference only.
 Tested on Ubuntu 24.04 with Python 3.12 on x86-64. From the project root run
 
 ```sh
-sudo apt install python3-venv libgl1 libxcb-cursor0
+sudo apt install python3-venv libgl1 libegl1 libxcb-cursor0 libxkbcommon-x11-0 \
+  libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libx11-xcb1
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pytest -q
@@ -59,9 +60,7 @@ These captures are from the Ubuntu 24.04 Qt window. Qt Test supplied keyboard
 and pointer events for the walkthrough. Visual checks covered the starting
 view, knee motion, the three highlighted pairs, and symmetric interference.
 At +150° on all knees the list has five pairs. Reset restored a pixel-identical
-starting view. The STEP file is [here](Pentabot.step).
-
-
+starting view. Open the [reset STEP assembly](Pentabot.step) for external review.
 
 ## CAD preview
 
@@ -71,6 +70,7 @@ directory use XWayland with `code --ozone-platform=x11 .`. Select
 `.venv/bin/python` via **Python → Select Interpreter**. Open [preview.py](preview.py),
 start the viewer from the OCP sidebar's Viewer Manager if it hasn't opened
 automatically, then run **Python → Run Python File in Terminal**.
+Compare with the [OCP canvas capture](docs/review/ocp.png).
 Expand Pentabot to inspect the body and ten links. Try `Design(upper_length=180)`
 and uncomment the L1 edit in the preview. Rerun to see all five longer
 upper links and just one yaw change.

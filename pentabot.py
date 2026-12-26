@@ -50,10 +50,15 @@ class Component:
     mass: float
 
     @property
-    def solid(self) -> Solid:
+    def frame(self) -> Plane:
+        """Placement of the local Z-aligned solid in the body frame."""
         delta = self.end - self.start
-        frame = Plane(self.start, z_dir=delta if delta.length else (0, 0, 1))
-        shape = _blank(self.radius, round(delta.length, 10)).moved(frame.location)
+        return Plane(self.start, z_dir=delta if delta.length else (0, 0, 1))
+
+    @property
+    def solid(self) -> Solid:
+        length = round((self.end - self.start).length, 10)
+        shape = _blank(self.radius, length).moved(self.frame.location)
         shape.label = self.name
         return shape
 

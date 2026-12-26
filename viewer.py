@@ -1,6 +1,7 @@
 """Local Qt inspector for the build123d assembly."""
 
 from functools import partial
+from typing import NamedTuple
 
 from pentabot import Angles, Design, LEGS, LIMITS, Pose, RESET
 
@@ -50,7 +51,11 @@ class Scene(gl.GLViewWidget):
                 }
             """)
         ])
-        self.meshes = []
+        self.meshes = {}
+        colors = {pose.body.name: BODY}
+        for leg in pose.legs:
+            colors[leg.upper.name] = UPPER
+            colors[leg.lower.name] = LOWER
         for part in pose.parts:
             local = part.solid.located(Location())
             points, faces = local.tessellate(0.2, 0.18)
@@ -59,7 +64,7 @@ class Scene(gl.GLViewWidget):
                 faces=np.array(faces), shader=shader,
             )
             self.addItem(mesh)
-            self.meshes.append(mesh)
+            self.meshes[part.name] = mesh, colors[part.name]
         self.tags = [QLabel(f"L{i+1}", self) for i in range(LEGS)]
         for tag in self.tags:
             tag.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -89,10 +94,10 @@ class Scene(gl.GLViewWidget):
         self.home()
 
     def display(self, pose: Pose, colliding: set[str]):
-        colors = [BODY] + [UPPER, LOWER] * LEGS
-        for part, mesh, color in zip(pose.parts, self.meshes, colors):
-            placement = part.solid.location.wrapped.Transformation()
-            rows = [[placement.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
+        for part in pose.parts:
+            mesh, color = self.meshes[part.name]
+            frame = part.frame
+            rows = list(zip(frame.x_dir, frame.y_dir, frame.z_dir, frame.origin))
             mesh.setTransform(Transform3D(rows + [[0, 0, 0, 1]]))
             mesh.setColor(QColor(ALERT if part.name in colliding else color).getRgbF())
         self.feet = [QVector3D(*leg.lower.end) for leg in pose.legs]
@@ -117,6 +122,11 @@ def styled_label(text: str, style: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName(style)
     return label
+
+
+class Control(NamedTuple):
+    slider: QSlider
+    readout: QLabel
 
 
 class Inspector(QWidget):
@@ -177,8 +187,7 @@ class Inspector(QWidget):
         grid = QGridLayout(controls)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setColumnStretch(1, 1)
-        self.sliders: dict[tuple[int, str], QSlider] = {}
-        self.values: dict[tuple[int, str], QLabel] = {}
+        self.controls: dict[tuple[int, str], Control] = {}
         row = 0
         for i in range(LEGS):
             grid.addWidget(styled_label(f"LEG  {i+1}", "leg"), row, 0, 1, 3)
@@ -194,23 +203,22 @@ class Inspector(QWidget):
                 grid.addWidget(QLabel(f"{name.title()}  ±{limit}°"), row, 0)
                 grid.addWidget(slider, row, 1)
                 grid.addWidget(label, row, 2)
-                self.sliders[i, name] = slider
-                self.values[i, name] = label
+                self.controls[i, name] = Control(slider, label)
                 row += 1
         self.reset()
 
     def move_joint(self, name: str, value: int):
         if self.symmetric.isChecked():
             for i in range(LEGS):
-                slider = self.sliders[i, name]
+                slider = self.controls[i, name].slider
                 with QSignalBlocker(slider):
                     slider.setValue(value)
         self.refresh()
 
     def refresh(self):
-        for key, slider in self.sliders.items():
-            self.values[key].setText(f"{slider.value():+d}°")
-        angles = [Angles(**{name: self.sliders[i, name].value() for name in LIMITS})
+        for slider, readout in self.controls.values():
+            readout.setText(f"{slider.value():+d}°")
+        angles = [Angles(**{name: self.controls[i, name].slider.value() for name in LIMITS})
                   for i in range(LEGS)]
         pose = self.design.pose(angles)
         pairs = pose.interferences()
@@ -226,7 +234,7 @@ class Inspector(QWidget):
 
     def reset(self):
         self.symmetric.setChecked(False)
-        for (i, name), slider in self.sliders.items():
+        for (i, name), (slider, _) in self.controls.items():
             with QSignalBlocker(slider):
                 slider.setValue(int(getattr(RESET[i], name)))
         self.scene.home()
