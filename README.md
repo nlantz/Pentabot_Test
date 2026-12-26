@@ -8,13 +8,39 @@ mechanical approval. The preview pose is a visual reference only.
 Tested on Ubuntu 24.04 with Python 3.12 on x86-64. From the project root run
 
 ```sh
-sudo apt install python3-venv
+sudo apt install python3-venv libgl1 libxcb-cursor0
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pytest -q
 ```
 
 The pinned environment includes build123d, ocp-vscode, pytest and mypy.
+
+## Inspect on Ubuntu
+
+After setup, run this one command from the repository root in a graphical session.
+
+```sh
+.venv/bin/python viewer.py
+```
+
+The Qt window runs locally. Drag to orbit, scroll to zoom, and use the
+foot labels to identify legs. The 50 mm grid is a reference plane only.
+Use arrow keys on a focused slider for 1° steps, Page Up/Down for 10°,
+and Home/End for the nominal extremes.
+
+1. Start with **Symmetric** off. Change L1 yaw from 0° to +1°. Only L1
+   should turn. **Reset pose** restores the view and all five (0, −25, +90) triples.
+2. On L1 try Home and End on each joint, resetting between trials.
+   Expect ±90°, ±120° and ±150° respectively. From reset take the knee
+   down nine Page Down steps to straight and six more to −60°.
+   Only the lower link swings through straight.
+3. Enable **Symmetric** and move that knee up to −50°. All knees
+   follow. The checkbox itself preserves the pose. Only the edited
+   joint type is synchronized. Uncheck it and move L3 to −49° to
+   verify independence. Recheck it and reset. Expect the original
+   view, values and independent mode.
+
 
 ## CAD preview
 

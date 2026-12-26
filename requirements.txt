@@ -6,6 +6,7 @@ build123d==0.15.0
 cachetools==7.3.6
 certifi==2026.11.20
 charset-normalizer==3.5.3
+colorama==0.4.6
 dataclasses-json==0.6.7
 Deprecated==3.0.1
 executing==2.3.0
@@ -44,11 +45,15 @@ ptyprocess==0.7.0
 pure_eval==0.2.4
 pygltflib==1.16.5
 Pygments==2.21.1
+PyOpenGL==4.0.0
 pyparsing==3.3.4
+pyqtgraph==0.14.0
+PySide6_Essentials==6.12.1
 pytest==9.2.0
 questionary==2.1.1
 requests==2.34.2
 scipy==1.18.1
+shiboken6==6.12.1
 stack-data==0.6.3
 svgelements==1.9.6
 svgpathtools==1.8.0
