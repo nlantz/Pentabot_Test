@@ -6,13 +6,16 @@ import numpy as np
 from physics import BEARINGS, DT, MM, Servo
 
 MOTORS = {"stock": Servo(), "agile": Servo(5., 12.), "extreme": Servo(10., 24.)}
-MOVES = ("running", "single", "double", "corner", "triple")
+WALL_COUNT = dict(running=0, single=1, double=2, corner=2, triple=2)
+MOVES = tuple(WALL_COUNT)
+EXIT_STEPS = 65
+TRACK_FROM = EXIT_STEPS - 25
 STRIDES = 22
 HOLD = 2
 
 
 def approach(kind):
-    return np.array([.3, 0., 0.] if kind in ("running", "single") else [.24, .18, 0.])
+    return np.array([.3, 0., 0.] if WALL_COUNT[kind] < 2 else [.24, .18, 0.])
 
 
 def impact_score(kind, impulse, work, center, hits=None):
@@ -38,7 +41,7 @@ def impact_score(kind, impulse, work, center, hits=None):
         start, end = int(group[0]), int(group[-1])
         gap = start - previous - 1
         if wall == 1 and kind == "corner":
-            overlap = int(hits.all(axis=1).sum())
+            overlap = int((impulse > 0).all(axis=1).sum())
             valid &= overlap >= 3 and start >= 12
             score += .4 * min(1., overlap / 12)
         else:
@@ -48,8 +51,10 @@ def impact_score(kind, impulse, work, center, hits=None):
         normal = float(impulse[group, wall].sum())
         energy = float(work[group, wall].sum())
         # Project the COM motion immediately after release onto the inward normal.
-        after = min(len(center)-1, end+12)
-        speed = float(center[end, wall]-center[after, wall]) / (max(1, after-end)*DT)
+        # A corner must leave both walls diagonally at the same instant.
+        release = int(max(first[-1], second[-1])) if kind == "corner" and len(second) else end
+        after = min(len(center)-1, release+12)
+        speed = float(center[release, wall]-center[after, wall]) / (max(1, after-release)*DT)
         details.append(dict(wall=wall, first_ms=start, last_ms=end, impulse_ns=normal,
                             motor_j=energy, exit_mps=speed, release_ms=len(center)-1-end))
         valid &= normal >= .30 and energy >= .05 and speed >= .15 and np.count_nonzero(impulse[group, wall]) >= 4
@@ -143,7 +148,7 @@ class FlightLog:
         valid &= (clean and not self.other and hi-lo >= 80 and lo > 0 and hi < n
                   and self.penetration < .006 and peak >= .12)
         return dict(score=float(score), flight=bool(valid), contacts=details,
-                    overlap_ms=int(self.touch[lo:hi].all(axis=1).sum()),
+                    overlap_ms=int((self.impulse[lo:hi] > 0).all(axis=1).sum()),
                     body_ms=int(np.sum(body <= self.robot.design.body_radius*MM)),
                     takeoff_ms=lo, touchdown_ms=hi, peak_m=peak, distance_m=drift.tolist(),
                     penetration_mm=float(self.penetration*1000))
@@ -188,13 +193,13 @@ def rollout(env, walk, kind, weights, command, walls=(0, 1), *, full=True, scree
         r.step(sample=log.sample)
     env.command = command
     tracking = []
-    recovery = 65 if full else 14 if kind == "triple" else 5
+    recovery = EXIT_STEPS if full else 14 if kind == "triple" else 5
     for i in range(recovery):
         record = env.step(walk.action(env.observe(), i), sample=log.sample)[-1]
         if screen and i == 13:
             quick = grade(log, kind)
             if not quick["flight"]:
                 return quick
-        if i >= 40:
+        if i >= TRACK_FROM:
             tracking.append(record["velocity"] - command)
     return grade(log, kind, tracking if full else None)

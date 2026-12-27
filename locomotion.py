@@ -1,5 +1,6 @@
 """Gymnasium task. Commands use a fixed world frame, including through inversion."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -27,6 +28,17 @@ class Locomotion(gym.Env):
         self.span = np.ptp(self.robot.model.actuator_ctrlrange, axis=1)
         self.action_space = gym.spaces.Box(-1., 1., (self.robot.model.nu,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (80,), np.float32)
+
+    def snapshot(self):
+        """Fork the live state for prediction, sharing the read-only robot model."""
+        shadow = copy.copy(self)
+        shadow.robot = copy.copy(self.robot)
+        shadow.robot.data = copy.copy(self.robot.data)
+        shadow.motion = self.motion.copy()
+        shadow.command = self.command.copy()
+        shadow.previous = self.previous.copy()
+        shadow.origin = self.origin.copy()
+        return shadow
 
     def sample_command(self):
         rng = self.np_random

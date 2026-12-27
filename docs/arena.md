@@ -76,6 +76,13 @@ pushing on walls. In the triple the three lower-leg normal impulses were
 touchdown. The contact spans may include several taps against the same
 panel. Wall indices in the measurements are local to the maneuver.
 
+The [powered impulse test](../tests/test_arena_controls.py) copies the
+robot at each first contact in the triple, keeps the initial millisecond
+of impulse and disables all motors in the comparison for the remaining
+contact span. The coasting copies produced 0.51, 0.69 and 0.62 N·s. Each
+powered push exceeded its matching coasting result, including the return
+to the first wall.
+
 ```sh
 .venv/bin/python arena.py --verify
 .venv/bin/python arena.py --verify --demo triple
@@ -99,9 +106,10 @@ The meter reads solved MuJoCo contacts every millisecond. Success requires
   active motors. It does not isolate how much impulse a passive collision
   would have contributed.
 - At least 12 ms clear before the first push and between successive walls,
-  or at least 3 ms overlap for simultaneous contact. The final release
-  needs 50 ms free before landing. Extra wall contacts outside this flight
-  invalidate the attempt.
+  or at least 3 ms of simultaneous lower-leg loading in the corner.
+  Both corner velocity components must point away from the walls after
+  the final release. The robot needs 50 ms free before landing.
+  Extra wall contacts outside this flight invalidate the attempt.
 - Less than 6 mm peak floor or panel penetration and under 100 ms of body
   contact in the measured launch and exit. The mean velocity error over the
   last half-second of the exit must stay within 0.08 m/s and 0.25 rad/s.

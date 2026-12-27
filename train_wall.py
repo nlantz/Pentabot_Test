@@ -14,7 +14,7 @@ from cmaes import SepCMA
 from directional import DirectionalPolicy
 from locomotion import Locomotion
 from physics import Cage, Robot
-from wall_skill import MOVES, MOTORS, STRIDES, approach, departure, rollout
+from wall_skill import MOVES, MOTORS, STRIDES, WALL_COUNT, approach, departure, rollout
 
 BASE = Path(__file__).parent / "examples" / "walking"
 KNOTS = 12
@@ -42,11 +42,12 @@ def setup(profile, kind, variant=0):
 
 def decode(kind, params):
     distances = REFERENCE + SCALE*params[:2]
-    if kind in ("single", "running"):
-        distances[1] = HALF[1]
-    if kind == "running":
-        distances[0] = HALF[0]
+    distances[WALL_COUNT[kind]:] = HALF[WALL_COUNT[kind]:]
     return distances, np.clip(params[2:].reshape(-1, 15), -1., 1.)
+
+
+def valid_launch(distances):
+    return np.all((distances >= .288) & (distances <= HALF))
 
 
 def initial(profile, kind, source):
@@ -72,7 +73,7 @@ def evaluate(job):
     # Flat ground is translation invariant. Reuse the physical run-up and
     # vary its start position relative to the walls, before any wall contact.
     distances, weights = decode(kind, params)
-    if min(distances) < .288 or np.any(distances > HALF):
+    if not valid_launch(distances):
         return dict(score=-1., passed=False)
     r.data = copy.copy(saved)
     d = r.data
@@ -88,7 +89,7 @@ def export(profile, kind, winners, checks, out):
     _, _, saved = setup(profile, kind)
     for idx in sorted(range(len(winners)), key=lambda i: -checks[i]["score"]):
         distance, weights = decode(kind, winners[idx])
-        if min(distance) < .288 or np.any(distance > HALF):
+        if not valid_launch(distance):
             continue
         skill = dict(launch_m=distance.tolist(), start_m=(distance+saved.qpos[:2]).tolist(),
                      weights=weights.tolist())

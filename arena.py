@@ -15,11 +15,11 @@ from pentabot import LEGS
 from physics import BEARINGS, Cage, DT, Robot
 from locomotion import PERIOD
 from simulate import Driver, motion_text, play
-from wall_skill import (FlightLog, MOTORS, MOVES, STRIDES, actions, approach,
-                        departure, grade, rollout)
+from wall_skill import (EXIT_STEPS, MOTORS, MOVES, STRIDES, TRACK_FROM, WALL_COUNT,
+                        FlightLog, actions, approach, departure, grade, rollout)
 
 EXAMPLES = Path(__file__).parent / "examples"
-CORNERS = MOVES[2:]
+CORNERS = tuple(k for k in MOVES if WALL_COUNT[k] == 2)
 PLANNER = ThreadPoolExecutor(max_workers=1)
 LABELS = ("+X", "+Y", "-X", "-Y")
 
@@ -87,10 +87,7 @@ class Arena(Driver):
         self.move = self.practice
         cage = self.robot.cage
         xy = np.array([cage.width, cage.depth])/2 - self.skills[self.move]["start_m"]
-        if self.move in ("running", "single"):
-            xy[1] = 0.
-        if self.move == "running":
-            xy[0] = 0.
+        xy[WALL_COUNT[self.move]:] = 0.
         self.env.reset(options=dict(command=np.zeros(3), inverted=inverted, xy=xy+offset))
 
     def key(self, key, action):
@@ -99,16 +96,19 @@ class Arena(Driver):
             if self.practice in CORNERS:
                 self.corner = self.practice
             self.reset(False)
-            self.request()
+            self.request(practice=True)
         elif action == glfw.PRESS and key == glfw.KEY_T:
             self.corner = CORNERS[(CORNERS.index(self.corner)+1) % len(CORNERS)]
         else:
             super().key(key, action)
 
-    def request(self):
+    def request(self, *, practice=False):
         if self.busy:
             return
-        self.move, self.walls = select(self.robot.ranges(), self.command(), self.corner)
+        if practice:
+            self.move, self.walls = self.practice, (0, 1)
+        else:
+            self.move, self.walls = select(self.robot.ranges(), self.command(), self.corner)
         self.axes = BEARINGS[list(self.walls), :2]
         self.busy = True
         self.phase = "Align"
@@ -131,10 +131,7 @@ class Arena(Driver):
         r = self.robot
         wall = self.walls[0]
         error = r.ranges()[list(self.walls)] - self.skills[self.move]["start_m"]
-        if self.move in ("running", "single"):
-            error[1] = 0.
-        if self.move == "running":
-            error[0] = 0.
+        error[WALL_COUNT[self.move]:] = 0.
         body = r.data.xmat[1]
         yaw = wall*np.pi/2 - np.arctan2(body[3], body[0])
         sector = 2*np.pi/LEGS
@@ -172,10 +169,7 @@ class Arena(Driver):
         self.precontact = False
         self.forecast = None
         if len(self.candidates) > 1:
-            shadow = copy.copy(self.env)
-            shadow.motion = self.env.motion.copy()
-            shadow.robot = copy.copy(self.robot)
-            shadow.robot.data = copy.copy(self.robot.data)
+            shadow = self.env.snapshot()
             self.forecast = PLANNER.submit(predict, shadow, self.walk,
                                            self.controller.directional, self.move,
                                            self.walls, self.candidates, self._exit_command())
@@ -239,10 +233,10 @@ class Arena(Driver):
         self.env.command = self._exit_command()
         action = self.controller.directional.action(self.env.observe(), self.ticks)
         record = self.env.step(action, sample=self._sample)[-1]
-        if self.ticks >= 40:
+        if self.ticks >= TRACK_FROM:
             self.tracking.append(record["velocity"] - self.env.command)
         self.ticks += 1
-        if self.ticks == 65:
+        if self.ticks == EXIT_STEPS:
             self.result = grade(self.log, self.move, self.tracking)
             self.result.update(approach_mps=self.speed, precontact=self.precontact, variant=self.choice)
             self.result["disturbed"] = self.disturbed
@@ -275,13 +269,13 @@ class Arena(Driver):
         return text
 
 
-def verify(arena, move, *, offset=(0., 0.), inverted=False):
+def verify(arena, move, *, offset=(0., 0.), inverted=False, practice=True):
     arena.paused = False
     arena.practice = move
     if move in CORNERS:
         arena.corner = move
     arena.reset(inverted, offset)
-    arena.request()
+    arena.request(practice=practice)
     while arena.busy:
         arena.step()
     if arena.move != move or not arena.result:
@@ -298,7 +292,7 @@ def check_positions(arena, move, count, seed):
     for i in range(count):
         sign = np.array([1 if i%2 == 0 else -1, 1 if (i//2)%2 == 0 else -1])
         offset = (sign-1)*origin + np.random.default_rng(seed+i).uniform(-.07, .07, 2)
-        result = verify(arena, move, offset=offset, inverted=bool((i//4)%2))
+        result = verify(arena, move, offset=offset, inverted=bool((i//4)%2), practice=False)
         reports.append(result)
     wins = sum(r["passed"] for r in reports)
     return dict(passed=wins == count, successes=wins, attempts=count, trials=reports)

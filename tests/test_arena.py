@@ -82,3 +82,19 @@ def test_zero_force_contact_breaks_free_gap_and_partial_flight_cannot_pass():
     touch[70:90, 0] = True
     assert not impact_score("double", impulse, impulse, center, touch)[1]
     assert not impact_score("double", impulse[:160], impulse[:160], center[:160])[1]
+
+
+def test_corner_requires_simultaneous_loading_and_diagonal_final_release():
+    from wall_skill import impact_score
+    impulse = np.zeros((200, 2))
+    impulse[30:50, 0] = .065
+    impulse[90:110, 1] = .065
+    center = np.zeros((200, 3))
+    center[:, :2] = -.0005 * np.arange(200)[:, None]
+    touch = impulse > 0
+    touch[47:50, 1] = True
+    assert not impact_score("corner", impulse, impulse, center, touch)[1]
+    impulse[47:50, 1] = .065
+    assert impact_score("corner", impulse, impulse, center, touch)[1]
+    center[109:, 0] = center[109, 0] + .0005 * np.arange(91)
+    assert not impact_score("corner", impulse, impulse, center, touch)[1]

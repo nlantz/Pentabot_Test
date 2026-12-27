@@ -66,3 +66,46 @@ def test_live_steering_cancel_pause_and_disturbance():
 @pytest.mark.parametrize("profile", ["stock", "agile"])
 def test_profile_specific_single_wall_weights(profile):
     assert verify(Arena(profile), "single")["passed"]
+
+
+def test_powered_triple_impulses_exceed_coasting_from_each_first_contact(monkeypatch):
+    import copy
+    from physics import Robot
+    from wall_skill import FlightLog
+
+    arena = Arena()
+    impacts = {}
+    sample = FlightLog.sample
+
+    def capture(log):
+        if log is getattr(arena, "log", None) and arena.robot.wall_contacts():
+            impacts[log.ticks] = copy.copy(arena.robot.data)
+        sample(log)
+
+    monkeypatch.setattr(FlightLog, "sample", capture)
+    result = verify(arena, "triple")
+    assert result["passed"]
+    # The saved state is one physics step past initial contact. Include the
+    # common first millisecond, then remove drive only in the comparison.
+    passive = Robot(servo=arena.robot.servo, cage=arena.robot.cage)
+    passive.model.actuator_forcerange[:] = 0.
+    for contact in result["contacts"]:
+        wall = contact["wall"]
+        t = result["takeoff_ms"] + contact["first_ms"]
+        passive.data = impacts[t]
+        log = FlightLog(passive)
+        passive.step(contact["last_ms"] - contact["first_ms"], sample=log.sample)
+        coast = arena.log.impulse[t, wall] + log.impulse[:, wall].sum()
+        assert contact["impulse_ns"] > coast + .1
+
+
+def test_explicit_practice_move_overrides_context_in_a_narrow_cage():
+    from physics import Cage
+    arena = Arena(cage=Cage(depth=1.75))
+    arena.key(glfw.KEY_1, glfw.PRESS)
+    assert arena.move == "running"
+    arena.key(glfw.KEY_2, glfw.PRESS)
+    assert arena.move == "single"
+    arena.key(glfw.KEY_X, glfw.PRESS)
+    arena.key(glfw.KEY_J, glfw.PRESS)
+    assert arena.move == "double"
