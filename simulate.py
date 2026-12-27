@@ -7,60 +7,230 @@ from queue import SimpleQueue
 import threading
 import time
 
+import glfw
 import mujoco.viewer
 import numpy as np
 
 from physics import CONTROL_STEPS, DT, Robot
 
-COMMANDS = {
-    "W": (0, .05), "S": (0, -.05),
-    "A": (1, .05), "D": (1, -.05),
-    "Q": (2, .1), "E": (2, -.1),
-}
+PERIOD = DT * CONTROL_STEPS
+
+class Pilot:
+    """Translate key transitions into world-frame commands for a live policy."""
+
+    def __init__(self, checkpoint: Path):
+        from evaluate import Controller
+        self.controller = Controller(checkpoint)
+        self.robot = self.controller.env.robot
+        self.held: set[int] = set()
+        self.motion: deque = deque(maxlen=round(.5 / (DT * CONTROL_STEPS)))
+        self.paused = False
+        self.slow = False
+        self.reset(False)
+
+    def reset(self, inverted):
+        self.push_at = -1.
+        self.held.clear()
+        self.motion.clear()
+        self.controller.env.reset(options=dict(command=[0., 0., 0.], inverted=inverted))
+
+    def key(self, key, action):
+        if action == glfw.RELEASE:
+            self.held.discard(key)
+        elif action == glfw.PRESS:
+            if key == glfw.KEY_X:
+                self.stop()
+            elif key in (glfw.KEY_R, glfw.KEY_I):
+                self.reset(key == glfw.KEY_I)
+            elif key == glfw.KEY_SPACE:
+                self.paused = not self.paused
+            elif key == glfw.KEY_L:
+                self.slow = not self.slow
+            elif key == glfw.KEY_P:
+                self.robot.push(30)
+                self.push_at = self.robot.data.time
+            else:
+                self.held.add(key)
+
+    def stop(self):
+        self.held.clear()
+        self.controller.env.command[:] = 0
+
+    def command(self):
+        env = self.controller.env
+        def axis(plus, minus):
+            return (plus in self.held) - (minus in self.held)
+        direction = np.array([axis(glfw.KEY_W, glfw.KEY_S), axis(glfw.KEY_A, glfw.KEY_D)])
+        speed = env.config["speed_mps"][env.stage-1]
+        planar = direction * speed / max(1., np.linalg.norm(direction))
+        return np.array([*planar, axis(glfw.KEY_Q, glfw.KEY_E) * env.config["yaw_rad_s"]])
+
+    def step(self):
+        if self.paused:
+            return
+        env = self.controller.env
+        env.command = self.command()
+        record = env.step(self.controller.action())[-1]
+        self.motion.append(record["velocity"])
+
+
+    def text(self):
+        env = self.controller.env
+        result = "Hold W/S X   A/D Y   Q/E turn   X stop   R reset   I invert   P push"
+        result += motion_text("Target", env.command)
+        if self.motion:
+            result += motion_text("Measured", np.mean(self.motion, axis=0))
+        if 0 <= self.robot.data.time - self.push_at < .5:
+            result += f"\nPush at {self.push_at:.2f} s"
+        return result
 
 
 def motion_text(label, values):
     return f"\n{label} {values[0]:+.2f} {values[1]:+.2f} m/s   {values[2]:+.2f} rad/s"
 
 
-def run(demo: bool = False, policy: Path | None = None, replay: Path | None = None):
-    controller = None
-    trace = None
-    window = round(.5 / (DT * CONTROL_STEPS))
-    motion: deque = deque(maxlen=window)
-    push_frame = None
-    if policy:
-        from evaluate import Controller
-        controller = Controller(policy)
-        speed = controller.env.config["speed_mps"][controller.env.stage - 1]
-        controller.env.reset(options=dict(command=[speed, 0, 0]))
-        robot = controller.env.robot
-    else:
-        robot = Robot()
-    if replay:
-        with np.load(replay) as data:
-            trace = data["qpos"], data["commands"], data.get("velocity")
-            push_frame = int(data.get("push_step", 0)) or None
+class Replay:
+    def __init__(self, path):
+        self.robot = Robot()
+        with np.load(path) as trace:
+            self.frames = trace["qpos"]
+            self.commands = trace["commands"]
+            self.velocity = trace.get("velocity")
+            self.push = int(trace.get("push_step", 0))
+        self.paused = self.slow = False
+        self.frame = -1
+
+    def key(self, key, action):
+        if action != glfw.PRESS:
+            return
+        if key == glfw.KEY_SPACE:
+            self.paused = not self.paused
+        elif key == glfw.KEY_R:
+            self.frame = -1
+        elif key == glfw.KEY_L:
+            self.slow = not self.slow
+
+    def step(self):
+        if self.frame < 0 or not self.paused:
+            self.frame += 1
+            self.robot.data.qpos[:] = self.frames[self.frame]
+            mujoco.mj_forward(self.robot.model, self.robot.data)
+
+    def text(self):
+        i = self.frame
+        result = f"Replay {i+1}/{len(self.frames)}   R restart"
+        result += motion_text("Target", self.commands[i])
+        if self.velocity is not None:
+            start = max(0, i+1-round(.5 / PERIOD))
+            result += motion_text("Measured", self.velocity[start:i+1].mean(axis=0))
+        if self.push and 0 <= (i-self.push)*PERIOD < .5:
+            result += f"\nPush at {self.push*PERIOD:.2f} s"
+        return result
+
+
+def play(player: Pilot | Replay, demo=False):
+    # The native passive viewer exposes key-down only. Own the GLFW event
+    # loop for driving so releases, focus loss and single presses are distinct.
+    if not glfw.init():
+        raise RuntimeError("GLFW could not open a display")
+    robot = player.robot
+    model, data = robot.model, robot.data
+    try:
+        window = glfw.create_window(1100, 720, "Pentabot", None, None)
+        if not window:
+            raise RuntimeError("Could not open the Pentabot window")
+        glfw.make_context_current(window)
+        glfw.swap_interval(0)
+        context = mujoco.MjrContext(model, mujoco.mjtFontScale.mjFONTSCALE_150)
+        scene = mujoco.MjvScene(model, maxgeom=200)
+        camera, options = mujoco.MjvCamera(), mujoco.MjvOption()
+        camera.distance, camera.elevation, camera.azimuth = 1.15, -28, 0
+
+        def key_event(win, key, scancode, action, mods):
+            if key == glfw.KEY_ESCAPE:
+                glfw.set_window_should_close(win, True)
+            else:
+                player.key(key, action)
+
+        def focus(win, focused):
+            if not focused and isinstance(player, Pilot):
+                player.stop()
+
+        def zoom(win, dx, dy):
+            camera.distance = np.clip(camera.distance * .9 ** dy, .25, 5.)
+
+        previous = glfw.get_cursor_pos(window)
+
+        def orbit(win, x, y):
+            nonlocal previous
+            if glfw.get_mouse_button(win, glfw.MOUSE_BUTTON_LEFT):
+                camera.azimuth -= .3 * (x - previous[0])
+                camera.elevation = np.clip(camera.elevation - .3 * (y - previous[1]), -89, -1)
+            previous = x, y
+
+        glfw.set_key_callback(window, key_event)
+        glfw.set_window_focus_callback(window, focus)
+        glfw.set_scroll_callback(window, zoom)
+        glfw.set_cursor_pos_callback(window, orbit)
+        frame = 0
+        while not glfw.window_should_close(window):
+            start = time.monotonic()
+            glfw.poll_events()
+            if demo and frame == 110 and not player.paused:
+                player.key(glfw.KEY_P, glfw.PRESS)
+            player.step()
+            camera.lookat[:] = [*data.qpos[:2], .10]
+            viewport = mujoco.MjrRect(0, 0, *glfw.get_framebuffer_size(window))
+            mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
+            mujoco.mjr_render(viewport, scene, context)
+            text = player.text()
+            text += f"\nFeet {robot.feet().sum()}   Body contact {robot.dragging()}"
+            text += "\nSpace " + ("resume" if player.paused else "pause")
+            text += "   L " + ("normal speed (now 0.2x)" if player.slow else "slow motion")
+            text += "   Drag to orbit   Scroll to zoom   Esc quit"
+            mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPLEFT,
+                               viewport, text, "", context)
+            glfw.swap_buffers(window)
+            if not player.paused:
+                frame += 1
+            if isinstance(player, Replay) and player.frame+1 == len(player.frames):
+                break
+            if demo and frame >= 200:
+                print(f"Demo complete at {data.time:.2f} s. Body position {data.qpos[:3]}")
+                break
+            time.sleep(max(0., PERIOD * (5 if player.slow else 1) - (time.monotonic() - start)))
+        context.free()
+    finally:
+        glfw.terminate()
+
+
+def run(demo: bool = False, policy: Path | None = None, replay: Path | None = None, slow=False):
+    if policy or replay:
+        player = Pilot(policy) if policy else Replay(replay)
+        player.slow = slow
+        play(player, demo)
+        return
+    # Keep the native MuJoCo control panel for direct joint inspection.
+    robot = Robot()
     d = robot.data
     keys: SimpleQueue[int] = SimpleQueue()
     paused = False
     existing = set(threading.enumerate())
     with mujoco.viewer.launch_passive(robot.model, d, key_callback=keys.put,
-                                       show_left_ui=False, show_right_ui=not (policy or replay)) as view:
+                                       show_left_ui=False) as view:
         rendering = set(threading.enumerate()) - existing
         view.cam.distance = 1.05
         view.cam.elevation = -30
         frame = 0
         while view.is_running():
             start = time.monotonic()
-            if demo:
-                if frame == 0 and not controller:
+            if demo and not paused:
+                if frame == 0:
                     robot.reset(clearance=.18)
-                if frame == 60 and not controller:
+                if frame == 60:
                     d.ctrl[2] = 1.1
                 if frame == 110:
                     robot.push(30)
-                    push_frame = frame
                 if frame == 200:
                     print(f"Demo complete at {d.time:.2f} s. Body position {d.qpos[:3]}")
                     break
@@ -68,61 +238,23 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
                 key = chr(keys.get())
                 if key == " ":
                     paused = not paused
-                elif trace is not None:
-                    if key == "R":
-                        frame = 0
                 elif key == "P":
                     robot.push(30)
-                    push_frame = frame
-                elif controller:
-                    env = controller.env
-                    if key in COMMANDS:
-                        index, change = COMMANDS[key]
-                        env.command[index] += change
-                    elif key == "X":
-                        env.command[:] = 0
-                    elif key in ("R", "I"):
-                        env.reset(options=dict(command=env.command, inverted=key == "I"))
-                        motion.clear()
-                        push_frame = None
                 elif key == "R":
                     robot.reset()
                 elif key == "D":
                     robot.reset(clearance=.18)
                 elif key == "I":
                     robot.reset(orientation=(0., 1., 0., 0.))
-            if trace is not None:
-                d.qpos[:] = trace[0][frame]
-                mujoco.mj_forward(robot.model, d)
-                text = f"Replay {frame+1}/{len(trace[0])}   R restart   Space pause"
-                text += motion_text("Target", trace[1][frame])
-                if trace[2] is not None:
-                    motion.clear()
-                    motion.extend(trace[2][max(0, frame+1-window):frame+1])
-            elif controller:
-                if not paused:
-                    record = controller.env.step(controller.action())[-1]
-                    motion.append(record["velocity"])
-                text = "W/S vx   A/D vy   Q/E yaw   X stop   R reset   I invert   P push   Space pause"
-                text += motion_text("Target", controller.env.command)
-            else:
-                if not paused:
-                    robot.step()
-                text = "R reset   D drop   I invert   P push   Space pause"
-            if motion:
-                text += motion_text("Measured", np.mean(motion, axis=0))
-            if push_frame is not None and 0 <= frame - push_frame < window:
-                text += f"\nPush at {push_frame*DT*CONTROL_STEPS:.2f} s"
+            if not paused:
+                robot.step()
+                frame += 1
+            text = "R reset   D drop   I invert   P push   Space pause"
             view.cam.lookat[:] = d.qpos[:3]
             view.set_texts((None, None, text + f"\nFoot contacts {robot.feet().sum()}   "
                             f"Body contact {robot.dragging()}", None))
             view.sync()
-            if not paused:
-                frame += 1
-            if trace is not None and frame >= len(trace[0]):
-                break
-            time.sleep(max(0., DT * CONTROL_STEPS - (time.monotonic() - start)))
-    # Passive viewer closes asynchronously. Finish GLFW teardown before Python exits.
+            time.sleep(max(0., PERIOD * (5 if slow else 1) - (time.monotonic() - start)))
     for thread in rendering:
         thread.join(timeout=5)
 
@@ -130,6 +262,7 @@ def run(demo: bool = False, policy: Path | None = None, replay: Path | None = No
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Four-second run with a push.")
+    parser.add_argument("--slow", action="store_true", help="Run at one fifth speed.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--policy", type=Path, help="Trusted local checkpoint directory")
     mode.add_argument("--replay", type=Path, help="Evaluation .npz trace")
