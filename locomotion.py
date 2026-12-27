@@ -13,11 +13,11 @@ PERIOD = CONTROL_STEPS * DT
 
 
 class Locomotion(gym.Env):
-    def __init__(self, stage: int = 1, config: dict = CONFIG):
+    def __init__(self, stage: int = 1, config: dict = CONFIG, *, robot: Robot | None = None):
         if stage not in range(1, 6):
             raise ValueError("Choose stage 1 through 5")
         self.stage, self.config = stage, config
-        self.robot = Robot()
+        self.robot = robot or Robot()
         self.coordination = (np.asarray(config["coordination"], dtype=float)
                              if "coordination" in config else None)
         if self.coordination is not None:
@@ -64,11 +64,12 @@ class Locomotion(gym.Env):
                 options = {"collapsed": True}
         if "orientation" in options:
             rotation = np.array(options["orientation"])
+        xy = options.get("xy", (0., 0.))
         if options.get("collapsed"):
             from pentabot import Angles, LEGS
-            self.robot.reset([Angles(0, -45, 115)] * LEGS, orientation=rotation)
+            self.robot.reset([Angles(0, -45, 115)] * LEGS, orientation=rotation, xy=xy)
         else:
-            self.robot.reset(orientation=rotation)
+            self.robot.reset(orientation=rotation, xy=xy)
         self.origin = self.robot.data.ctrl.copy()
         self.steps = 0
         self.contact_steps = 0

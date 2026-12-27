@@ -13,6 +13,30 @@ from pentabot import Angles, Design, LEGS, LIMITS, RESET
 MM = 0.001
 DT = 0.001
 CONTROL_STEPS = 20
+BEARINGS = np.array([[1., 0., 0.], [0., 1., 0.], [-1., 0., 0.], [0., -1., 0.]])
+WALL_GROUP = np.array([0, 1, 0, 0, 0, 0], dtype=np.uint8)
+
+
+@dataclass(frozen=True)
+class Cage:
+    """Inside dimensions in metres. Panel friction overrides the robot default."""
+    width: float = 4.88
+    depth: float = 4.88
+    height: float = 1.22
+    friction: float = .55
+
+    def __post_init__(self):
+        if any(not isfinite(v) or v <= 0 for v in vars(self).values()):
+            raise ValueError("Cage dimensions and friction must be positive")
+
+    def build(self, world):
+        x, y, z = self.width/2, self.depth/2, self.height/2
+        for i, (dx, dy, _) in enumerate(BEARINGS):
+            size = (.025, y, z) if dx else (x, .025, z)
+            ET.SubElement(world, "geom", name=f"wall{i}", type="box", group="1",
+                          pos=f"{dx*(x+.025)} {dy*(y+.025)} {z}", priority="1",
+                          size=" ".join(map(str, size)), friction=f"{self.friction} .005 .0001",
+                          rgba=".32 .68 .88 .26" if dx else ".96 .64 .24 .26")
 
 
 @dataclass(frozen=True)
@@ -31,7 +55,7 @@ def radians(angles: Sequence[Angles]) -> np.ndarray:
     return np.deg2rad([getattr(a, name) for a in angles for name in LIMITS])
 
 
-def _model(design: Design, servo: Servo) -> mj.MjModel:
+def _model(design: Design, servo: Servo, cage: Cage | None = None) -> mj.MjModel:
     root = ET.Element("mujoco", model="Pentabot")
     ET.SubElement(root, "option", timestep=str(DT), integrator="implicitfast",
                   cone="elliptic", gravity="0 0 -9.81")
@@ -47,6 +71,8 @@ def _model(design: Design, servo: Servo) -> mj.MjModel:
     world = ET.SubElement(root, "worldbody")
     ET.SubElement(world, "light", pos="0 0 2", dir="0 0 -1")
     ET.SubElement(world, "geom", name="floor", type="plane", size="0 0 .05", material="ground")
+    if cage:
+        cage.build(world)
     base = ET.SubElement(world, "body", name="Body")
     ET.SubElement(base, "freejoint")
     ET.SubElement(base, "geom", name="Body", type="sphere", size=str(design.body_radius * MM),
@@ -83,21 +109,24 @@ def _model(design: Design, servo: Servo) -> mj.MjModel:
 
 
 class Robot:
-    def __init__(self, design: Design = Design(), servo: Servo = Servo()):
+    def __init__(self, design: Design = Design(), servo: Servo = Servo(), cage: Cage | None = None):
         self.design = design
         self.servo = servo
-        self.model = _model(design, servo)
+        self.cage = cage
+        self.model = _model(design, servo, cage)
         self.data = mj.MjData(self.model)
         self.floor = self.model.geom("floor").id
         self.body = self.model.geom("Body").id
+        self.walls = {self.model.geom(f"wall{i}").id: i for i in range(4)} if cage else {}
         self.lower = {self.model.geom(f"L{i+1} lower").id: i for i in range(LEGS)}
         self.reset()
 
     def reset(self, angles: Sequence[Angles] = RESET, *, clearance: float = 0.005,
-              orientation=(1., 0., 0., 0.)) -> None:
+              orientation=(1., 0., 0., 0.), xy=(0., 0.)) -> None:
         m, d = self.model, self.data
         mj.mj_resetData(m, d)
         self.push_steps = 0
+        d.qpos[:2] = xy
         d.qpos[3:7] = orientation
         d.qpos[7:] = d.ctrl[:] = radians(angles)
         mj.mj_forward(m, d)
@@ -107,9 +136,19 @@ class Robot:
     def clearance(self) -> float:
         """Signed distance from the lowest sphere or capsule to the floor."""
         d = self.data
-        sizes = self.model.geom_size[1:]
-        return float(np.min(d.geom_xpos[1:, 2] - sizes[:, 0] -
-                            np.abs(d.geom_xmat[1:, 8]) * sizes[:, 1]))
+        sizes = self.model.geom_size[self.body:]
+        return float(np.min(d.geom_xpos[self.body:, 2] - sizes[:, 0] -
+                            np.abs(d.geom_xmat[self.body:, 8]) * sizes[:, 1]))
+
+    def ranges(self):
+        """Ideal heading-stabilized proximity rays in +X, +Y, -X, -Y order."""
+        d = self.data
+        hits = np.array([mj.mj_ray(self.model, d, d.qpos[:3], direction,
+                                   WALL_GROUP, True, -1, None) for direction in BEARINGS])
+        return np.where(hits < 0., np.inf, hits)
+
+    def wall_contacts(self):
+        return [self.walls[int(g)] for c in self.data.contact for g in c.geom if g in self.walls]
 
     def push(self, force: float, duration: float = .1) -> None:
         """Apply a horizontal force at the body centre for a bounded time."""

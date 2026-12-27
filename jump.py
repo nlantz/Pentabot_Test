@@ -69,7 +69,7 @@ class Meter:
         self.penetration = max(self.penetration, -gap)
         self.body = self.body + 1 if robot.dragging() else 0
         self.longest_body = max(self.longest_body, self.body)
-        if gap <= 0 or (d.ncon and np.any(d.contact.geom == robot.floor)):
+        if gap <= 0 or (d.ncon and (np.any(d.contact.geom == robot.floor) or robot.wall_contacts())):
             self.supported = True
             f = self.current
             if f is not None:
