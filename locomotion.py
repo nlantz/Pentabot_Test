@@ -97,7 +97,7 @@ class Locomotion(gym.Env):
         target = reference + (.15 + self.span * residual**2) * residual
         return np.clip((target - self.robot.data.ctrl) / self.config["action_rad"], -1., 1.)
 
-    def step(self, action):
+    def step(self, action, *, sample=None):
         d, cfg = self.robot.data, self.config
         if self.training and self.stage == 5 and self.steps == cfg["push_step"]:
             self.robot.push(self.np_random.choice([-1, 1]) * cfg["force_n"])
@@ -106,7 +106,7 @@ class Locomotion(gym.Env):
             action = self._coordinated_action(action)
         d.ctrl[:] = np.clip(d.ctrl + cfg["action_rad"] * action,
                             *self.robot.model.actuator_ctrlrange.T)
-        self.robot.step()
+        self.robot.step(sample=sample)
         self.steps += 1
         # Freejoint angular velocity is local. Project onto world +Z for yaw.
         yaw = d.xmat[1, 6:] @ d.qvel[3:6]

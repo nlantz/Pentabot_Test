@@ -97,3 +97,15 @@ def test_push_impulse_survives_viewer_clearing_mouse_perturbations():
     mj.mj_subtreeVel(robot.model, robot.data)
     # 1 N s divided by total mass 2 kg
     assert robot.data.subtree_linvel[0, 0] == pytest.approx(.5, abs=1e-6)
+
+
+def test_full_robot_clearance_and_substep_contact():
+    robot = Robot()
+    robot.reset(clearance=.005, orientation=(0., 1., 0., 0.))
+    samples = []
+    robot.step(80, sample=lambda: samples.append(robot.clearance()))
+    assert len(samples) == 80
+    assert samples[0] == pytest.approx(.005)
+    assert samples[10] > 0
+    assert samples[-1] <= 0
+    assert not robot.feet().any()  # knees are supporting the body

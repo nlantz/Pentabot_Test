@@ -17,11 +17,15 @@ def status(run: Path | None) -> str:
     updated = log.stat().st_mtime
     with log.open() as stream:
         rows = [r for r in csv.DictReader(stream)
-                if None not in r.values() and r.get("time/total_timesteps")]
+                if None not in r.values() and (r.get("time/total_timesteps") or r.get("clearance_mm"))]
     if not rows:
         return f"Waiting for the first rollout in {log}"
     latest = rows[-1]
     age = max(0, int(time.time() - updated))
+    if latest.get("clearance_mm"):
+        state = "complete" if (log.parent / "jump.json").exists() else f"log updated {age}s ago"
+        return (f"{log.parent} | jump stage {latest['stage']} | generation {latest['generation']} | "
+                f"selected clearance {float(latest['clearance_mm']):.1f} mm | {state}")
     if latest.get("selection_cost"):
         checkpoint_path = log.parent / latest["checkpoint"]
         return (f"{checkpoint_path} | generation {latest['generation']} | "

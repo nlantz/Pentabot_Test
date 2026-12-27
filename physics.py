@@ -1,6 +1,6 @@
 """Floating Pentabot in MuJoCo. The boundary converts CAD mm and degrees to SI."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import isfinite
 import xml.etree.ElementTree as ET
@@ -38,9 +38,15 @@ def _model(design: Design, servo: Servo) -> mj.MjModel:
     default = ET.SubElement(root, "default")
     ET.SubElement(default, "geom", friction="0.9 0.005 0.0001", solref="0.002 1", solimp=".98 .995 .001")
     ET.SubElement(default, "joint", armature="0.001", damping="0.025", solreflimit="0.003 1")
+    # A fixed ground pattern makes translation visible in the following camera.
+    assets = ET.SubElement(root, "asset")
+    ET.SubElement(assets, "texture", name="tiles", type="2d", builtin="checker",
+                  width="128", height="128", rgb1=".19 .25 .31", rgb2=".23 .30 .36")
+    ET.SubElement(assets, "material", name="ground", texture="tiles", texuniform="true",
+                  texrepeat="2.5 2.5", specular="0")
     world = ET.SubElement(root, "worldbody")
     ET.SubElement(world, "light", pos="0 0 2", dir="0 0 -1")
-    ET.SubElement(world, "geom", name="floor", type="plane", size="0 0 .05", rgba=".22 .28 .34 1")
+    ET.SubElement(world, "geom", name="floor", type="plane", size="0 0 .05", material="ground")
     base = ET.SubElement(world, "body", name="Body")
     ET.SubElement(base, "freejoint")
     ET.SubElement(base, "geom", name="Body", type="sphere", size=str(design.body_radius * MM),
@@ -95,19 +101,22 @@ class Robot:
         d.qpos[3:7] = orientation
         d.qpos[7:] = d.ctrl[:] = radians(angles)
         mj.mj_forward(m, d)
-        # Capsule bottom is the lowest end centre minus its radius.
-        d.qpos[2] = clearance - min(
-            d.geom_xpos[i, 2] - m.geom_size[i, 0] - abs(d.geom_xmat[i, 8]) * m.geom_size[i, 1]
-            for i in range(1, m.ngeom)
-        )
+        d.qpos[2] = clearance - self.clearance()
         mj.mj_forward(m, d)
+
+    def clearance(self) -> float:
+        """Signed distance from the lowest sphere or capsule to the floor."""
+        d = self.data
+        sizes = self.model.geom_size[1:]
+        return float(np.min(d.geom_xpos[1:, 2] - sizes[:, 0] -
+                            np.abs(d.geom_xmat[1:, 8]) * sizes[:, 1]))
 
     def push(self, force: float, duration: float = .1) -> None:
         """Apply a horizontal force at the body centre for a bounded time."""
         self.push_force = force
         self.push_steps = round(duration / DT)
 
-    def step(self, count: int = CONTROL_STEPS) -> None:
+    def step(self, count: int = CONTROL_STEPS, *, sample: Callable[[], None] | None = None) -> None:
         m, d, servo = self.model, self.data, self.servo
         target = d.ctrl.copy()
         # Limit the position error so kp*error - kv*velocity always brakes
@@ -125,6 +134,10 @@ class Robot:
             q = d.qpos[7:]
             d.ctrl[:] = np.clip(target, q - lead, q + lead)
             mj.mj_step(m, d)
+            if sample is not None:
+                # Contacts, Cartesian positions and subtree COM all describe
+                # the same pre-integration instant of this physics step.
+                sample()
         d.qfrc_applied[0] = external
         d.ctrl[:] = target
 
