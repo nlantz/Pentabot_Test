@@ -21,6 +21,24 @@ For headless CPU training, evaluation and interactive policy playback see
 [Training and replay](docs/training.md). Install the extra dependencies there
 before running the learning tests.
 
+## Wall jumps
+
+With `requirements-rl.txt` installed, start a slow three-push chain in the corner.
+
+```sh
+.venv/bin/python arena.py --demo triple --slow
+```
+
+Watch for the yellow marks on the blue, orange, then blue wall. Press **B**
+after landing and recovery to replay. Press **L** for normal speed.
+Keys **1–5** reset to a practice position and launch a running jump,
+single wall, double wall, simultaneous corner or triple. **J** tries a
+jump from live play. See [arena controls and measurements](docs/arena.md).
+
+The arena defaults to experimental 10 N·m, 24 rad/s actuators on the same
+2 kg robot. The walking and standing jump commands below retain the
+original 2.5 N·m, 6 rad/s settings.
+
 ## Walk and jump
 
 After installing `requirements-rl.txt`, run the bundled controller locally
