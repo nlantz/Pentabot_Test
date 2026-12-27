@@ -128,3 +128,20 @@ def test_saved_replay_measurements_match_rendered_poses():
     for i in range(len(replay.frames)):
         replay.step()
         assert max(replay.robot.clearance(), 0.) == pytest.approx(replay.stats[i, 0], abs=1e-8)
+
+
+def test_timed_out_jump_does_not_restart_held_movement():
+    pilot = Pilot(WALKING)
+    pilot.key(glfw.KEY_W, glfw.PRESS)
+    for _ in range(50):
+        pilot.step()
+    pilot.key(glfw.KEY_J, glfw.PRESS)
+    for i in range(200):
+        if pilot.jump.phase == "Settling" and i % 10 == 0:
+            pilot.key(glfw.KEY_P, glfw.PRESS)
+        pilot.step()
+        if not pilot.jump.busy:
+            break
+    pilot.step()
+    assert "Timeout" in pilot.text()
+    assert not pilot.controller.env.command.any()

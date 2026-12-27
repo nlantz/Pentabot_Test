@@ -64,9 +64,9 @@ def test_jump_progress_in_monitor(tmp_path):
 
 
 def test_stage_reports_are_json_serializable():
-    from train_jump import trial
+    from train_jump import Trial, trial
     import json
 
     weights = json.loads((WALKING / "jump.json").read_text())["weights"]
-    result = trial((WALKING, weights, 1, False, 183))
+    result = trial(Trial(WALKING, np.array(weights), 1, False, 183))
     assert json.loads(json.dumps(result))["stage_passed"]

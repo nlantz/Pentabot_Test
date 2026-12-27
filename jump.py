@@ -1,6 +1,7 @@
 """A single on-demand jump and its independent 1 kHz flight measurements."""
 
 from dataclasses import dataclass
+from typing import NamedTuple
 import numpy as np
 
 from locomotion import PERIOD
@@ -17,10 +18,27 @@ STILL = round(.12 / PERIOD)
 REPLAY_STRIDE = 4
 
 
+def takeoff(clearance, airtime, rise):
+    return bool(clearance >= MIN_CLEARANCE and airtime >= MIN_AIRTIME and rise > 0)
+
+
+class JumpStats(NamedTuple):
+    clearance: float
+    peak: float
+    rise: float
+    airtime: float
+    drift: float
+    best: float
+
+    def display(self):
+        return (f"\nClearance {self.clearance*1000:.1f} mm   Peak {self.peak*1000:.1f} mm"
+                f"   Best {self.best*1000:.1f} mm\nCOM rise {self.rise*1000:.1f} mm"
+                f"   Air {self.airtime*1000:.0f} ms   Landing offset {self.drift*1000:.1f} mm")
+
+
 @dataclass
 class Flight:
-    start: int
-    launch_z: float
+    launch_z: float = 0.
     ticks: int = 0
     clearance: float = 0.
     rise: float = 0.
@@ -38,7 +56,7 @@ class Meter:
         self.ticks = 0
         self.supported = False
         self.current: Flight | None = None
-        self.flight = Flight(0, 0.)
+        self.flight = Flight()
         self.body = self.longest_body = 0
         self.penetration = 0.
         self.jumps = 0
@@ -49,7 +67,7 @@ class Meter:
         self.ticks += 1
         gap = robot.clearance()
         self.penetration = max(self.penetration, -gap)
-        self.body = self.body + 1 if d.xpos[1, 2] <= robot.model.geom_size[robot.body, 0] else 0
+        self.body = self.body + 1 if robot.dragging() else 0
         self.longest_body = max(self.longest_body, self.body)
         if gap <= 0 or (d.ncon and np.any(d.contact.geom == robot.floor)):
             self.supported = True
@@ -57,13 +75,13 @@ class Meter:
             if f is not None:
                 f.touchdown = self.ticks
                 f.drift = float(np.linalg.norm(d.xpos[1, :2] - self.origin))
-                if f.ticks * DT >= MIN_AIRTIME and f.clearance >= MIN_CLEARANCE:
+                if takeoff(f.clearance, f.ticks*DT, f.rise):
                     self.jumps += 1
                 self.current = None
         elif self.supported:
             z = float(d.subtree_com[1, 2])
             if self.current is None:
-                self.current = Flight(self.ticks, z)
+                self.current = Flight(z)
             f = self.current
             f.ticks += 1
             f.clearance = max(f.clearance, gap)
@@ -76,8 +94,8 @@ class Meter:
         f = self.flight
         drift = float(np.linalg.norm(self.robot.data.xpos[1, :2] - self.origin))
         recovery = (self.ticks - f.touchdown) * DT if f.touchdown and settled else None
-        passed = (self.jumps == 1 and f.clearance >= MIN_CLEARANCE and f.ticks*DT >= MIN_AIRTIME
-                  and f.rise > 0 and recovery is not None and recovery <= MAX_SETTLE
+        passed = (self.jumps == 1 and takeoff(f.clearance, f.ticks*DT, f.rise)
+                  and recovery is not None and recovery <= MAX_SETTLE
                   and max(f.drift, drift) < MAX_DRIFT and self.longest_body*DT < self.body_limit)
         return dict(clearance_m=f.clearance, airtime_s=f.ticks*DT, com_rise_m=f.rise,
                     landing_m=f.drift, drift_m=drift, recovery_s=recovery,
@@ -125,9 +143,9 @@ class Jump:
         return self.outcome
 
     def stats(self):
-        f = self.meter.flight if self.meter else Flight(0, 0.)
-        return (max(0., self.env.robot.clearance()), f.clearance, f.rise,
-                f.ticks * DT, f.drift, self.best)
+        f = self.meter.flight if self.meter else Flight()
+        return JumpStats(max(0., self.env.robot.clearance()), f.clearance, f.rise,
+                         f.ticks * DT, f.drift, self.best)
 
     def _sample(self):
         self.meter.sample()

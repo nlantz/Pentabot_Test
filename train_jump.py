@@ -7,29 +7,47 @@ from functools import lru_cache
 import json
 from pathlib import Path
 from shutil import copyfile
+from typing import NamedTuple
 
 import numpy as np
 from cmaes import CMA
 
 from evaluate import Controller, evaluate
-from jump import Jump, MIN_AIRTIME, MIN_CLEARANCE, RELIABILITY
+from jump import Jump, takeoff, RELIABILITY
 from locomotion import PERIOD
 
-# Name, generations, initial CMA-ES step size. Each stage keeps its incumbent.
-STAGES = [
-    ("takeoff", 15, .55),
-    ("landing", 25, .28),
-    ("inversion", 15, .15),
-    ("height", 100, .18),
-    ("integration", 15, .04),
-]
+
+class Stage(NamedTuple):
+    name: str
+    generations: int
+    sigma: float
+    sides: tuple[bool, ...] = (False,)
+    warmup: bool = False
+    walking: bool = False
+
+
+class Trial(NamedTuple):
+    checkpoint: Path
+    weights: np.ndarray
+    stage: int
+    inverted: bool
+    seed: int
+
+
+BOTH = (False, True)
+STAGES = {
+    1: Stage("takeoff", 15, .55),
+    2: Stage("landing", 25, .28, warmup=True),
+    3: Stage("inversion", 15, .15, BOTH, warmup=True),
+    4: Stage("height", 100, .18, BOTH),
+    5: Stage("integration", 15, .04, BOTH, warmup=True, walking=True),
+}
 
 
 def passes(stage, report):
     if stage == 1:
-        return (report["clearance_m"] >= MIN_CLEARANCE and report["airtime_s"] >= MIN_AIRTIME
-                and report["com_rise_m"] > 0)
-    return report["passed"] and (stage < 5 or report["resumed"])
+        return takeoff(report["clearance_m"], report["airtime_s"], report["com_rise_m"])
+    return report["passed"] and (not STAGES[stage].walking or report["resumed"])
 
 
 @lru_cache(maxsize=1)
@@ -40,7 +58,7 @@ def load_controller(path):
     return controller
 
 
-def trial(job):
+def trial(job: Trial):
     path, weights, stage, inverted, seed = job
     c = load_controller(path)
     env = c.env
@@ -52,8 +70,8 @@ def trial(job):
     env.reset(seed=seed, options=dict(command=np.zeros(3), orientation=rotation))
     jump = Jump(c, weights)
     command = np.zeros(3)
-    if stage in (2, 3, 5):
-        if stage == 5:
+    if STAGES[stage].warmup:
+        if STAGES[stage].walking:
             # Exercise nonzero travel on both sides of the interruption.
             angle = rng.uniform(-np.pi, np.pi)
             speed = rng.uniform(.12, max(env.config["speed_mps"]))
@@ -65,7 +83,7 @@ def trial(job):
     while jump.busy:
         jump.step(command)
     result = jump.result().copy()
-    if stage == 5:
+    if STAGES[stage].walking:
         width = round(.5 / PERIOD)
         records = [jump.step(command) for _ in range(2*width)]
         diff = np.mean([r["velocity"] for r in records[-width:]], axis=0) - command
@@ -91,10 +109,9 @@ def fitness(stage, report):
 
 
 def validate(pool, checkpoint, weights, stage):
-    sides = (False, True) if stage >= 3 else (False,)
     checks = []
-    for inverted in sides:
-        jobs = [(checkpoint, weights, stage, inverted, seed) for seed in range(8000, 8020)]
+    for inverted in STAGES[stage].sides:
+        jobs = [Trial(checkpoint, weights, stage, inverted, seed) for seed in range(8000, 8020)]
         rows = list(pool.map(trial, jobs))
         checks.extend(rows)
         count = sum(r["stage_passed"] for r in rows)
@@ -115,18 +132,19 @@ def train(checkpoint, out, seed, workers):
     with ProcessPoolExecutor(max_workers=workers) as pool, (out / "progress.csv").open("w") as log:
         writer = csv.writer(log)
         writer.writerow(["stage", "generation", "population_mean", "selection_score", "clearance_mm"])
-        for stage, (name, generations, sigma) in enumerate(STAGES, 1):
+        for stage, settings in STAGES.items():
+            name, generations = settings.name, settings.generations
             print(f"Stage {stage} {name}", flush=True)
             if stage == 4:
                 # Double the temporal resolution without changing the starting motion.
                 weights = np.repeat(weights, 2, axis=0)
             bounds = np.tile([-1., 1.], (weights.size, 1)) if stage < 4 else None
-            optimizer = CMA(mean=weights.ravel().copy(), sigma=sigma, seed=seed+stage,
+            optimizer = CMA(mean=weights.ravel().copy(), sigma=settings.sigma, seed=seed+stage,
                             population_size=12, bounds=bounds)
 
             def select(candidate):
-                jobs = [(checkpoint, candidate, stage, inv, 5000+j)
-                        for j, inv in enumerate([False, True] if stage >= 3 else [False])]
+                jobs = [Trial(checkpoint, candidate, stage, inv, 5000+j)
+                        for j, inv in enumerate(settings.sides)]
                 results = list(pool.map(trial, jobs))
                 return (min(fitness(stage, r) for r in results),
                         min(r.get("clearance_m", 0.) for r in results))
@@ -134,11 +152,11 @@ def train(checkpoint, out, seed, workers):
             best, height = select(weights)
             for generation in range(1, generations+1):
                 population = [optimizer.ask() for _ in range(optimizer.population_size)]
-                inverted = stage >= 3 and generation % 2 == 1
+                inverted = settings.sides[generation % len(settings.sides)]
                 # Allow saturation during refinement, always enforcing the
                 # same bounded target increments in the simulator.
                 candidates = np.clip(population, -1., 1.).reshape(len(population), -1, 2)
-                jobs = [(checkpoint, w, stage, inverted, seed+generation) for w in candidates]
+                jobs = [Trial(checkpoint, w, stage, inverted, seed+generation) for w in candidates]
                 scores = [fitness(stage, r) for r in pool.map(trial, jobs)]
                 optimizer.tell([(w, -s) for w, s in zip(population, scores)])
                 candidate = candidates[int(np.argmax(scores))]

@@ -82,7 +82,10 @@ class Pilot:
             return
         env = self.controller.env
         if self.jump:
+            requested = self.jump.busy
             record = self.jump.step(self.command())
+            if requested and self.jump.phase == "Timeout":
+                self.held.clear()
         else:
             env.command = self.command()
             record = env.step(self.controller.action())[-1]
@@ -96,7 +99,7 @@ class Pilot:
             result += motion_text("Measured", np.mean(self.motion, axis=0))
         if self.jump:
             result += f"\nJ jump   {self.jump.phase}   B replay last jump"
-            result += jump_text(self.jump.stats())
+            result += self.jump.stats().display()
         if 0 <= self.robot.data.time - self.push_at < .5:
             result += f"\nPush at {self.push_at:.2f} s"
         return result
@@ -104,13 +107,6 @@ class Pilot:
 
 def motion_text(label, values):
     return f"\n{label} {values[0]:+.2f} {values[1]:+.2f} m/s   {values[2]:+.2f} rad/s"
-
-
-def jump_text(values):
-    gap, peak, rise, air, drift, best = np.asarray(values) * 1000
-    return (f"\nClearance {gap:.1f} mm   Peak {peak:.1f} mm   Best {best:.1f} mm"
-            f"\nCOM rise {rise:.1f} mm   Air {air:.0f} ms   Landing offset {drift:.1f} mm")
-
 
 
 class Replay:
@@ -149,7 +145,8 @@ class Replay:
         result = f"Replay {i+1}/{len(self.frames)}   R restart"
         result += motion_text("Target", self.commands[i])
         if self.stats is not None:
-            result += jump_text(self.stats[i])
+            from jump import JumpStats
+            result += JumpStats(*self.stats[i]).display()
         if self.velocity is not None:
             start = max(0, i+1-round(.5 / PERIOD))
             result += motion_text("Measured", self.velocity[start:i+1].mean(axis=0))
@@ -213,7 +210,7 @@ def play(player: Pilot | Replay, demo=False):
         while not glfw.window_should_close(window):
             start = time.monotonic()
             glfw.poll_events()
-            if demo and not player.paused:
+            if demo and player is live and not player.paused:
                 if frame == 25:
                     player.key(glfw.KEY_J, glfw.PRESS)
                 if frame == 110:
@@ -235,7 +232,7 @@ def play(player: Pilot | Replay, demo=False):
             mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
                                viewport, footer, "", context)
             glfw.swap_buffers(window)
-            if not player.paused:
+            if player is live and not player.paused:
                 frame += 1
             if isinstance(player, Replay) and player.frame+1 == len(player.frames):
                 if player is live:
