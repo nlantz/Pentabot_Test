@@ -1,0 +1,156 @@
+"""Search physical arena approaches, launches and wall transfers with Sep-CMA."""
+
+import argparse
+import copy
+import json
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from cmaes import SepCMA
+
+from directional import DirectionalPolicy
+from locomotion import Locomotion
+from physics import Cage, Robot
+from wall_skill import MOVES, MOTORS, STRIDES, approach, departure, rollout
+
+BASE = Path(__file__).parent / "examples" / "walking"
+KNOTS = 12
+CAGE = Cage()
+HALF = np.array([CAGE.width, CAGE.depth])/2
+REFERENCE = np.array([.33, .34])
+SCALE = .06
+
+
+@lru_cache(maxsize=12)
+def setup(profile, kind, variant=0):
+    run = json.loads((BASE / "run.json").read_text())
+    robot = Robot(cage=CAGE, servo=MOTORS[profile])
+    env = Locomotion(5, run["config"], robot=robot)
+    walk = DirectionalPolicy(env, run["directional"])
+    xy = np.random.default_rng(variant).uniform(-1., 1., 2) if variant else np.zeros(2)
+    obs, _ = env.reset(options={"command": np.zeros(3), "xy": xy})
+    for i in range(20+variant%3):
+        obs, *_ = env.step(walk.action(obs, i))
+    env.command = approach(kind)
+    for i in range(STRIDES):
+        env.step(walk.action(env.observe(), i))
+    return env, walk, copy.copy(robot.data)
+
+
+def decode(kind, params):
+    distances = REFERENCE + SCALE*params[:2]
+    if kind in ("single", "running"):
+        distances[1] = HALF[1]
+    if kind == "running":
+        distances[0] = HALF[0]
+    return distances, np.clip(params[2:].reshape(-1, 15), -1., 1.)
+
+
+def initial(profile, kind, source):
+    if source:
+        if source.suffix == ".npy":
+            return np.load(source)
+        bundle = json.loads(source.read_text())
+        skill = bundle.get(profile, {}).get(kind, bundle["extreme"][kind])
+        position = (np.array(skill["launch_m"])-REFERENCE)/SCALE
+        return np.r_[position, np.array(skill["weights"]).ravel()]
+    prior = json.loads((BASE / "jump.json").read_text())
+    weights = np.zeros((KNOTS, 15))
+    legs = np.array(prior["weights"])
+    weights[:4, 1::3] = .72 * legs[:4, :1]
+    weights[:4, 2::3] = .35 * legs[:4, 1:]
+    return np.r_[0., 0., weights.ravel()]
+
+
+def evaluate(job):
+    profile, kind, params, variant, offset, full = job
+    env, walk, saved = setup(profile, kind, variant)
+    r = env.robot
+    # Flat ground is translation invariant. Reuse the physical run-up and
+    # vary its start position relative to the walls, before any wall contact.
+    distances, weights = decode(kind, params)
+    if min(distances) < .288 or np.any(distances > HALF):
+        return dict(score=-1., passed=False)
+    r.data = copy.copy(saved)
+    d = r.data
+    d.qpos[:2] = HALF - distances - offset
+    return rollout(env, walk, kind, weights, departure(kind), full=full)
+
+
+def export(profile, kind, winners, checks, out):
+    """Require a full physical approach before publishing new weights."""
+    from arena import Arena, EXAMPLES, verify
+    arena = Arena(profile)
+    bundle = json.loads((EXAMPLES / "arena.json").read_text())
+    _, _, saved = setup(profile, kind)
+    for idx in sorted(range(len(winners)), key=lambda i: -checks[i]["score"]):
+        distance, weights = decode(kind, winners[idx])
+        if min(distance) < .288 or np.any(distance > HALF):
+            continue
+        skill = dict(launch_m=distance.tolist(), start_m=(distance+saved.qpos[:2]).tolist(),
+                     weights=weights.tolist())
+        arena.skills[kind] = skill
+        live = verify(arena, kind)
+        if live["passed"]:
+            bundle[profile][kind] = skill
+            (out/"arena.json").write_text(json.dumps(bundle, indent=1)+"\n")
+            (out/"live.json").write_text(json.dumps(live, indent=2))
+            print(f"Verified generation {idx+1} in {out}/arena.json")
+            return
+    raise SystemExit("No candidate passed the complete live trial. Search data saved.")
+
+
+def search(profile, kind, out, generations=50, seed=11, workers=4, prior=None,
+           sigma=.32, variations=1):
+    if min(generations, workers, variations) < 1 or sigma <= 0:
+        raise ValueError("Use positive generations, workers, variations and sigma")
+    mean = initial(profile, kind, prior)
+    rng = np.random.default_rng(seed)
+    opt = SepCMA(mean=mean, sigma=sigma, seed=seed, population_size=16)
+    out.mkdir(exist_ok=False, parents=True)
+    start = perf_counter()
+    best = -10.
+    winners = []
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for g in range(generations):
+            pop = [opt.ask() for _ in range(opt.population_size)]
+            trials = [(0, np.zeros(2))]
+            if variations > 1:
+                trials = [((g*variations+i) % 11, rng.uniform(-.002, .002, 2))
+                          for i in range(variations)]
+            jobs = [(profile, kind, p, v, off, False) for p in pop for v, off in trials]
+            rows = list(pool.map(evaluate, jobs))
+            scores = np.array([r["score"] for r in rows]).reshape(len(pop), variations).mean(axis=1)
+            opt.tell([(p, -s) for p, s in zip(pop, scores)])
+            idx = int(np.argmax(scores))
+            winners.append(pop[idx])
+            if scores[idx] > best:
+                best = scores[idx]
+                np.save(out / 'best', pop[idx])
+                print(g, round(perf_counter()-start,1), rows[idx*variations], flush=True)
+            if g%10 == 9:
+                print('generation', g+1, round(perf_counter()-start, 1), 'passes',
+                      sum(r['passed'] for r in rows), flush=True)
+                np.save(out / 'candidates', winners)
+        np.save(out / 'candidates', winners)
+        checks = list(pool.map(evaluate, [(profile, kind, p, 0, 0., True) for p in winners]))
+        (out/'results.json').write_text(json.dumps(checks, indent=2))
+        print('full passes',sum(r['passed'] for r in checks),flush=True)
+    export(profile, kind, winners, checks, out)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kind", choices=MOVES)
+    parser.add_argument("--profile", choices=MOTORS, default="extreme")
+    parser.add_argument("--generations", type=int, default=50)
+    parser.add_argument("--variations", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=11)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--prior", type=Path)
+    parser.add_argument("--sigma", type=float, default=.32)
+    search(**vars(parser.parse_args()))

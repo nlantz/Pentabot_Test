@@ -17,30 +17,34 @@ from physics import CONTROL_STEPS, DT, Robot
 PERIOD = DT * CONTROL_STEPS
 
 
-class Pilot:
-    """Translate key transitions into world-frame commands for a live policy."""
+class Driver:
+    """Keyboard input shared by walking and arena control."""
 
-    def __init__(self, checkpoint: Path):
-        from evaluate import Controller
-        from jump import Jump
-        self.controller = Controller(checkpoint)
-        skill = checkpoint / "jump.json"
-        self.jump = (Jump(self.controller, json.loads(skill.read_text())["weights"], record=True)
-                     if skill.exists() else None)
-        self.robot = self.controller.env.robot
+    def __init__(self, controller) -> None:
+        self.controller = controller
+        self.robot = controller.env.robot
         self.held: set[int] = set()
-        self.motion: deque = deque(maxlen=round(.5 / (DT * CONTROL_STEPS)))
         self.paused = False
         self.slow = False
-        self.reset(False)
+
+    def stop(self):
+        self.held.clear()
+        self.controller.env.command[:] = 0
+
+    def request(self):
+        raise NotImplementedError
 
     def reset(self, inverted):
-        if self.jump:
-            self.jump.reset()
-        self.push_at = -1.
-        self.held.clear()
-        self.motion.clear()
-        self.controller.env.reset(options=dict(command=[0., 0., 0.], inverted=inverted))
+        raise NotImplementedError
+
+    def replay(self):
+        raise NotImplementedError
+
+    def step(self):
+        raise NotImplementedError
+
+    def text(self):
+        raise NotImplementedError
 
     def key(self, key, action):
         if action == glfw.RELEASE:
@@ -48,8 +52,8 @@ class Pilot:
         elif action == glfw.PRESS:
             if key == glfw.KEY_X:
                 self.stop()
-            elif key == glfw.KEY_J and self.jump:
-                self.jump.request()
+            elif key == glfw.KEY_J:
+                self.request()
             elif key in (glfw.KEY_R, glfw.KEY_I):
                 self.reset(key == glfw.KEY_I)
             elif key == glfw.KEY_SPACE:
@@ -62,12 +66,6 @@ class Pilot:
             else:
                 self.held.add(key)
 
-    def stop(self):
-        self.held.clear()
-        self.controller.env.command[:] = 0
-        if self.jump:
-            self.jump.cancel()
-
     def command(self):
         env = self.controller.env
         def axis(plus, minus):
@@ -76,6 +74,40 @@ class Pilot:
         speed = env.config["speed_mps"][env.stage-1]
         planar = direction * speed / max(1., np.linalg.norm(direction))
         return np.array([*planar, axis(glfw.KEY_Q, glfw.KEY_E) * env.config["yaw_rad_s"]])
+
+
+class Pilot(Driver):
+    """Translate key transitions into world-frame commands for a live policy."""
+
+    def __init__(self, checkpoint: Path):
+        from evaluate import Controller
+        from jump import Jump
+        super().__init__(Controller(checkpoint))
+        skill = checkpoint / "jump.json"
+        self.jump = (Jump(self.controller, json.loads(skill.read_text())["weights"], record=True)
+                     if skill.exists() else None)
+        self.motion: deque = deque(maxlen=round(.5 / (DT * CONTROL_STEPS)))
+        self.reset(False)
+
+    def request(self):
+        if self.jump:
+            self.jump.request()
+
+    def replay(self):
+        return self.jump.replay() if self.jump else None
+
+    def reset(self, inverted):
+        if self.jump:
+            self.jump.reset()
+        self.push_at = -1.
+        self.held.clear()
+        self.motion.clear()
+        self.controller.env.reset(options=dict(command=[0., 0., 0.], inverted=inverted))
+
+    def stop(self):
+        super().stop()
+        if self.jump:
+            self.jump.cancel()
 
     def step(self):
         if self.paused:
@@ -110,8 +142,8 @@ def motion_text(label, values):
 
 
 class Replay:
-    def __init__(self, trace):
-        self.robot = Robot()
+    def __init__(self, trace, source=None):
+        self.robot = (Robot(source.design, source.servo, source.cage) if source else Robot())
         if isinstance(trace, Path):
             with np.load(trace) as data:
                 trace = dict(data)
@@ -144,6 +176,10 @@ class Replay:
         i = self.frame
         result = f"Replay {i+1}/{len(self.frames)}   R restart"
         result += motion_text("Target", self.commands[i])
+        if self.robot.cage:
+            result += f"\n{self.frame*self.period:.3f} s   Body height {self.robot.data.qpos[2]:.2f} m"
+            for wall in sorted(set(self.robot.wall_contacts())):
+                result += "   Contact " + ("+X", "+Y", "-X", "-Y")[wall]
         if self.stats is not None:
             from jump import JumpStats
             result += JumpStats(*self.stats[i]).display()
@@ -155,7 +191,39 @@ class Replay:
         return result
 
 
-def play(player: Pilot | Replay, demo=False):
+def panel_marks(scene, robot):
+    """Draw 20 cm height bands and mark real contacts in live and replay views."""
+    cage = robot.cage
+    if cage is None:
+        return
+
+    def line(start, end, radius, color):
+        if scene.ngeom >= scene.maxgeom:
+            return
+        geom = scene.geoms[scene.ngeom]
+        scene.ngeom += 1
+        shape = mujoco.mjtGeom.mjGEOM_CAPSULE
+        mujoco.mjv_initGeom(geom, shape, np.zeros(3), np.zeros(3), np.eye(3).ravel(),
+                           np.array(color, dtype=np.float32))
+        mujoco.mjv_connector(geom, shape, radius, np.array(start), np.array(end))
+        geom.emission = .45
+
+    x, y = cage.width/2, cage.depth/2
+    for sign in (-1, 1):
+        for z in np.arange(0., min(cage.height, 4.), .2):
+            base = z == 0.
+            radius = .006 if base else .0013
+            alpha = .9 if base else .3
+            line([sign*x, -y, z], [sign*x, y, z], radius, [.25, .72, 1., alpha])
+            line([-x, sign*y, z], [x, sign*y, z], radius, [1., .62, .17, alpha])
+        for side in (-1, 1):
+            line([sign*x, side*y, 0.], [sign*x, side*y, cage.height], .005, [.7, .85, .97, .85])
+    for contact in robot.data.contact:
+        if any(g in robot.walls for g in contact.geom):
+            line(contact.pos, contact.pos+[0, 0, .001], .018, [1., .96, .3, 1.])
+
+
+def play(player: Driver | Replay, demo=False):
     # The native passive viewer exposes key-down only. Own the GLFW event
     # loop for driving so releases, focus loss and single presses are distinct.
     if not glfw.init():
@@ -173,21 +241,24 @@ def play(player: Pilot | Replay, demo=False):
         camera, options = mujoco.MjvCamera(), mujoco.MjvOption()
         camera.distance, camera.elevation, camera.azimuth = 1.15, -28, 0
 
+        if player.robot.cage:
+            camera.distance, camera.elevation, camera.azimuth = 1.62, -25, 42
+
         def key_event(win, key, scancode, action, mods):
             nonlocal player
             if key == glfw.KEY_ESCAPE:
                 glfw.set_window_should_close(win, True)
-            elif key == glfw.KEY_B and action == glfw.PRESS and isinstance(live, Pilot) and live.jump:
-                trace = live.jump.replay()
+            elif key == glfw.KEY_B and action == glfw.PRESS and isinstance(live, Driver):
+                trace = live.replay()
                 if trace is not None:
                     live.stop()
-                    player = Replay(trace)
+                    player = Replay(trace, live.robot)
                     player.slow = True
             else:
                 player.key(key, action)
 
         def focus(win, focused):
-            if not focused and isinstance(player, Pilot):
+            if not focused and isinstance(player, Driver):
                 player.stop()
 
         def zoom(win, dx, dy):
@@ -218,9 +289,10 @@ def play(player: Pilot | Replay, demo=False):
             player.step()
             robot = player.robot
             data = robot.data
-            camera.lookat[:] = [*data.qpos[:2], .10]
+            camera.lookat[:] = [*data.qpos[:2], .22 if robot.cage else .10]
             viewport = mujoco.MjrRect(0, 0, *glfw.get_framebuffer_size(window))
             mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
+            panel_marks(scene, robot)
             mujoco.mjr_render(viewport, scene, context)
             text = player.text()
             footer = f"Feet {robot.feet().sum()}   Body contact {robot.dragging()}"

@@ -12,13 +12,13 @@ import numpy as np
 
 
 class Controller:
-    def __init__(self, checkpoint: Path, baseline="policy"):
+    def __init__(self, checkpoint: Path, baseline="policy", *, robot=None):
         self.run = json.loads((checkpoint / "run.json").read_text())
         config = self.run["config"].copy()
         if baseline != "policy":
             # Baselines must not inherit any trained component.
             config.pop("coordination", None)
-        self.env = Locomotion(self.run["stage"], config)
+        self.env = Locomotion(self.run["stage"], config, robot=robot)
         self.baseline = baseline
         if baseline == "hold":
             return
