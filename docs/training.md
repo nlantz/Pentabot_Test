@@ -255,12 +255,13 @@ a new output directory each time. Preserve the project revision, environment,
 checkpoint folder and run CSV together when transferring to another CPU.
 The local `runs/` tree is ignored by Git.
 
-Live playback starts with positive world X translation. Use **W/S** to adjust
-vx, **A/D** to adjust vy, **Q/E** to adjust yaw rate, **X** for a stop command,
+Live playback starts at rest. Hold **W/S** for world X motion, **A/D** for
+world Y motion or **Q/E** to turn. Release to stop. Use **X** to clear commands,
 **P** to push, **I** for an inverted reset, **R** for a normal reset and
-**Space** to pause. Commands are requests. A weak policy can ignore them.
+**Space** to pause. The bundled policy supports [jumping with J](jumping.md).
+Walking-only checkpoints can still be loaded without a jump file.
 Trace playback shows the saved poses without recomputing the policy, ends
-at the last frame, and supports **R** and **Space**.
+at the last frame, and supports **R**, **L** for slow motion and **Space**.
 
 ## What the policy sees
 

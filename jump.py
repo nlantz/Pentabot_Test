@@ -61,7 +61,7 @@ class Meter:
                     self.jumps += 1
                 self.current = None
         elif self.supported:
-            z = d.subtree_com[1, 2]
+            z = float(d.subtree_com[1, 2])
             if self.current is None:
                 self.current = Flight(self.ticks, z)
             f = self.current

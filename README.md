@@ -21,7 +21,7 @@ For headless CPU training, evaluation and interactive policy playback see
 [Training and replay](docs/training.md). Install the extra dependencies there
 before running the learning tests.
 
-## Watch the trained Pentabot
+## Walk and jump
 
 After installing `requirements-rl.txt`, run the bundled controller locally
 
@@ -29,12 +29,26 @@ After installing `requirements-rl.txt`, run the bundled controller locally
 .venv/bin/python simulate.py --policy examples/walking
 ```
 
-Use **W/S** and **A/D** for world X and Y speeds, **Q/E** for turning,
-**X** to stop, **I** to invert, **P** to push, **R** to reset and
-**Space** to pause. The display compares the requested motion with the
-last half-second of measured motion. Add `--demo` for a four-second run
-with a push. See [the results and replays](docs/training.md#stage-5-results)
-for the tests and limits of this controller.
+Click the Pentabot window. Press **J** to jump, then **B** to replay at
+one-fifth speed. Press **I** to invert and **J** to jump from the other side.
+Add `--demo` for a four-second demonstration with a jump and a push.
+
+| Key | Live action |
+| --- | --- |
+| W / S, A / D | Hold to move along world X or Y. Release to stop. |
+| Q / E | Hold to turn in either direction |
+| J | Stop, stabilize, jump once, then resume any movement still held |
+| B | Replay the latest jump in slow motion, then return to live control |
+| X | Cancel the jump command and clear held movement |
+| I / R | Inverted / normal reset |
+| P | Push the body for 100 ms |
+| Space / L | Toggle pause / slow motion |
+| Esc | Close the window |
+
+Drag to orbit and scroll to zoom. The camera follows the robot. Use the
+floor pattern to see its motion. The [jump results](docs/jumping.md) and
+[walking results](docs/training.md#stage-5-results) describe how to
+retrain the controllers and interpret the measurements.
 
 ## MuJoCo physics
 

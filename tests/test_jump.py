@@ -61,3 +61,12 @@ def test_jump_progress_in_monitor(tmp_path):
         "stage,generation,population_mean,selection_score,clearance_mm\n4,21,.25,.4,73.23\n")
     text = status(tmp_path)
     assert "jump stage 4" in text and "generation 21" in text and "73.2 mm" in text
+
+
+def test_stage_reports_are_json_serializable():
+    from train_jump import trial
+    import json
+
+    weights = json.loads((WALKING / "jump.json").read_text())["weights"]
+    result = trial((WALKING, weights, 1, False, 183))
+    assert json.loads(json.dumps(result))["stage_passed"]

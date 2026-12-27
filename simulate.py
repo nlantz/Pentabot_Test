@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+import json
 from pathlib import Path
 from queue import SimpleQueue
 import threading
@@ -15,12 +16,17 @@ from physics import CONTROL_STEPS, DT, Robot
 
 PERIOD = DT * CONTROL_STEPS
 
+
 class Pilot:
     """Translate key transitions into world-frame commands for a live policy."""
 
     def __init__(self, checkpoint: Path):
         from evaluate import Controller
+        from jump import Jump
         self.controller = Controller(checkpoint)
+        skill = checkpoint / "jump.json"
+        self.jump = (Jump(self.controller, json.loads(skill.read_text())["weights"], record=True)
+                     if skill.exists() else None)
         self.robot = self.controller.env.robot
         self.held: set[int] = set()
         self.motion: deque = deque(maxlen=round(.5 / (DT * CONTROL_STEPS)))
@@ -29,6 +35,8 @@ class Pilot:
         self.reset(False)
 
     def reset(self, inverted):
+        if self.jump:
+            self.jump.reset()
         self.push_at = -1.
         self.held.clear()
         self.motion.clear()
@@ -40,6 +48,8 @@ class Pilot:
         elif action == glfw.PRESS:
             if key == glfw.KEY_X:
                 self.stop()
+            elif key == glfw.KEY_J and self.jump:
+                self.jump.request()
             elif key in (glfw.KEY_R, glfw.KEY_I):
                 self.reset(key == glfw.KEY_I)
             elif key == glfw.KEY_SPACE:
@@ -55,6 +65,8 @@ class Pilot:
     def stop(self):
         self.held.clear()
         self.controller.env.command[:] = 0
+        if self.jump:
+            self.jump.cancel()
 
     def command(self):
         env = self.controller.env
@@ -69,10 +81,12 @@ class Pilot:
         if self.paused:
             return
         env = self.controller.env
-        env.command = self.command()
-        record = env.step(self.controller.action())[-1]
+        if self.jump:
+            record = self.jump.step(self.command())
+        else:
+            env.command = self.command()
+            record = env.step(self.controller.action())[-1]
         self.motion.append(record["velocity"])
-
 
     def text(self):
         env = self.controller.env
@@ -80,6 +94,9 @@ class Pilot:
         result += motion_text("Target", env.command)
         if self.motion:
             result += motion_text("Measured", np.mean(self.motion, axis=0))
+        if self.jump:
+            result += f"\nJ jump   {self.jump.phase}   B replay last jump"
+            result += jump_text(self.jump.stats())
         if 0 <= self.robot.data.time - self.push_at < .5:
             result += f"\nPush at {self.push_at:.2f} s"
         return result
@@ -89,14 +106,25 @@ def motion_text(label, values):
     return f"\n{label} {values[0]:+.2f} {values[1]:+.2f} m/s   {values[2]:+.2f} rad/s"
 
 
+def jump_text(values):
+    gap, peak, rise, air, drift, best = np.asarray(values) * 1000
+    return (f"\nClearance {gap:.1f} mm   Peak {peak:.1f} mm   Best {best:.1f} mm"
+            f"\nCOM rise {rise:.1f} mm   Air {air:.0f} ms   Landing offset {drift:.1f} mm")
+
+
+
 class Replay:
-    def __init__(self, path):
+    def __init__(self, trace):
         self.robot = Robot()
-        with np.load(path) as trace:
-            self.frames = trace["qpos"]
-            self.commands = trace["commands"]
-            self.velocity = trace.get("velocity")
-            self.push = int(trace.get("push_step", 0))
+        if isinstance(trace, Path):
+            with np.load(trace) as data:
+                trace = dict(data)
+        self.frames = trace["qpos"]
+        self.commands = trace["commands"]
+        self.velocity = trace.get("velocity")
+        self.push = int(trace.get("push_step", 0))
+        self.stats = trace.get("stats")
+        self.period = float(trace.get("period", PERIOD))
         self.paused = self.slow = False
         self.frame = -1
 
@@ -120,6 +148,8 @@ class Replay:
         i = self.frame
         result = f"Replay {i+1}/{len(self.frames)}   R restart"
         result += motion_text("Target", self.commands[i])
+        if self.stats is not None:
+            result += jump_text(self.stats[i])
         if self.velocity is not None:
             start = max(0, i+1-round(.5 / PERIOD))
             result += motion_text("Measured", self.velocity[start:i+1].mean(axis=0))
@@ -133,8 +163,8 @@ def play(player: Pilot | Replay, demo=False):
     # loop for driving so releases, focus loss and single presses are distinct.
     if not glfw.init():
         raise RuntimeError("GLFW could not open a display")
-    robot = player.robot
-    model, data = robot.model, robot.data
+    live = player
+    model = player.robot.model
     try:
         window = glfw.create_window(1100, 720, "Pentabot", None, None)
         if not window:
@@ -147,8 +177,15 @@ def play(player: Pilot | Replay, demo=False):
         camera.distance, camera.elevation, camera.azimuth = 1.15, -28, 0
 
         def key_event(win, key, scancode, action, mods):
+            nonlocal player
             if key == glfw.KEY_ESCAPE:
                 glfw.set_window_should_close(win, True)
+            elif key == glfw.KEY_B and action == glfw.PRESS and isinstance(live, Pilot) and live.jump:
+                trace = live.jump.replay()
+                if trace is not None:
+                    live.stop()
+                    player = Replay(trace)
+                    player.slow = True
             else:
                 player.key(key, action)
 
@@ -176,29 +213,39 @@ def play(player: Pilot | Replay, demo=False):
         while not glfw.window_should_close(window):
             start = time.monotonic()
             glfw.poll_events()
-            if demo and frame == 110 and not player.paused:
-                player.key(glfw.KEY_P, glfw.PRESS)
+            if demo and not player.paused:
+                if frame == 25:
+                    player.key(glfw.KEY_J, glfw.PRESS)
+                if frame == 110:
+                    player.key(glfw.KEY_P, glfw.PRESS)
             player.step()
+            robot = player.robot
+            data = robot.data
             camera.lookat[:] = [*data.qpos[:2], .10]
             viewport = mujoco.MjrRect(0, 0, *glfw.get_framebuffer_size(window))
             mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
             mujoco.mjr_render(viewport, scene, context)
             text = player.text()
-            text += f"\nFeet {robot.feet().sum()}   Body contact {robot.dragging()}"
-            text += "\nSpace " + ("resume" if player.paused else "pause")
-            text += "   L " + ("normal speed (now 0.2x)" if player.slow else "slow motion")
-            text += "   Drag to orbit   Scroll to zoom   Esc quit"
+            footer = f"Feet {robot.feet().sum()}   Body contact {robot.dragging()}"
+            footer += "\nSpace " + ("resume" if player.paused else "pause")
+            footer += "   L " + ("normal speed (now 0.2x)" if player.slow else "slow motion")
+            footer += "   Drag to orbit   Scroll to zoom   Esc quit"
             mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPLEFT,
                                viewport, text, "", context)
+            mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                               viewport, footer, "", context)
             glfw.swap_buffers(window)
             if not player.paused:
                 frame += 1
             if isinstance(player, Replay) and player.frame+1 == len(player.frames):
-                break
+                if player is live:
+                    break
+                player = live
             if demo and frame >= 200:
                 print(f"Demo complete at {data.time:.2f} s. Body position {data.qpos[:3]}")
                 break
-            time.sleep(max(0., PERIOD * (5 if player.slow else 1) - (time.monotonic() - start)))
+            period = player.period if isinstance(player, Replay) else PERIOD
+            time.sleep(max(0., period * (5 if player.slow else 1) - (time.monotonic() - start)))
         context.free()
     finally:
         glfw.terminate()
