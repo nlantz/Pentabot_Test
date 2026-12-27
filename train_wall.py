@@ -78,7 +78,17 @@ def evaluate(job):
     r.data = copy.copy(saved)
     d = r.data
     d.qpos[:2] = HALF - distances - offset
-    return rollout(env, walk, kind, weights, departure(kind), full=full)
+    result = rollout(env, walk, kind, weights, departure(kind), full=full)
+    if profile == "boost":
+        # Keep the original contact gates and reward height beyond 380 mm.
+        result["score"] += (5 * result["peak_m"] + 1.5 * result["passed"]
+                            - .02 * result["body_ms"])
+        if kind == "triple" and len(result["contacts"]) == 3:
+            # Discourage brushing the first panel while still on the second.
+            _, middle, last = result["contacts"]
+            gap = last["first_ms"] - middle["last_ms"] - 1
+            result["score"] += min(2., gap / 12.) + min(1., last["impulse_ns"])
+    return result
 
 
 def export(profile, kind, winners, checks, out):
@@ -87,7 +97,9 @@ def export(profile, kind, winners, checks, out):
     arena = Arena(profile)
     bundle = json.loads((EXAMPLES / "arena.json").read_text())
     _, _, saved = setup(profile, kind)
-    for idx in sorted(range(len(winners)), key=lambda i: -checks[i]["score"]):
+    order = sorted(range(len(winners)), key=lambda i: (
+        checks[i].get("validation_height_m", 0.), checks[i]["score"]), reverse=True)
+    for idx in order:
         distance, weights = decode(kind, winners[idx])
         if not valid_launch(distance):
             continue
@@ -96,7 +108,11 @@ def export(profile, kind, winners, checks, out):
         arena.skills[kind] = skill
         live = verify(arena, kind)
         if live["passed"]:
-            bundle[profile][kind] = skill
+            if profile == "boost":
+                # The predictor tests alternatives at the actual launch pose.
+                backups = [i for i in order if i != idx and checks[i]["passed"]]
+                skill["alternatives"] = [decode(kind, winners[i])[1].tolist() for i in backups[:12]]
+            bundle.setdefault(profile, {})[kind] = skill
             (out/"arena.json").write_text(json.dumps(bundle, indent=1)+"\n")
             (out/"live.json").write_text(json.dumps(live, indent=2))
             print(f"Verified generation {idx+1} in {out}/arena.json")
@@ -105,16 +121,20 @@ def export(profile, kind, winners, checks, out):
 
 
 def search(profile, kind, out, generations=50, seed=11, workers=4, prior=None,
-           sigma=.32, variations=1):
-    if min(generations, workers, variations) < 1 or sigma <= 0:
-        raise ValueError("Use positive generations, workers, variations and sigma")
+           sigma=.32, variations=1, patience=0, scale=1.):
+    if min(generations, workers, variations, scale, sigma) <= 0 or patience < 0:
+        raise ValueError("Use positive search parameters and nonnegative patience")
     mean = initial(profile, kind, prior)
+    mean[2:] *= scale
     rng = np.random.default_rng(seed)
     opt = SepCMA(mean=mean, sigma=sigma, seed=seed, population_size=16)
     out.mkdir(exist_ok=False, parents=True)
     start = perf_counter()
     best = -10.
     winners = []
+    validation = []
+    high = -1.
+    last = 0
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for g in range(generations):
             pop = [opt.ask() for _ in range(opt.population_size)]
@@ -132,12 +152,26 @@ def search(profile, kind, out, generations=50, seed=11, workers=4, prior=None,
                 best = scores[idx]
                 np.save(out / 'best', pop[idx])
                 print(g, round(perf_counter()-start,1), rows[idx*variations], flush=True)
+            if patience:
+                checks = list(pool.map(evaluate, [(profile, kind, pop[idx], v, 0., True)
+                                                  for v in (0, 3, 6, 9)]))
+                height = np.mean([r["peak_m"] if r["passed"] else 0. for r in checks])
+                validation.append(float(height))
+                if height > high + .005:
+                    high, last = height, g
+                    np.save(out / "height", pop[idx])
+                    print("validated", g+1, round(high, 4), flush=True)
+                elif g - last >= patience:
+                    print("plateau", g+1, round(high, 4), flush=True)
+                    break
             if g%10 == 9:
                 print('generation', g+1, round(perf_counter()-start, 1), 'passes',
                       sum(r['passed'] for r in rows), flush=True)
                 np.save(out / 'candidates', winners)
         np.save(out / 'candidates', winners)
         checks = list(pool.map(evaluate, [(profile, kind, p, 0, 0., True) for p in winners]))
+        for result, height in zip(checks, validation):
+            result["validation_height_m"] = height
         (out/'results.json').write_text(json.dumps(checks, indent=2))
         print('full passes',sum(r['passed'] for r in checks),flush=True)
     export(profile, kind, winners, checks, out)
@@ -149,6 +183,8 @@ if __name__ == "__main__":
     parser.add_argument("--profile", choices=MOTORS, default="extreme")
     parser.add_argument("--generations", type=int, default=50)
     parser.add_argument("--variations", type=int, default=1)
+    parser.add_argument("--scale", type=float, default=1.)
+    parser.add_argument("--patience", type=int, default=0)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=11)
     parser.add_argument("--out", type=Path, required=True)

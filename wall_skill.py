@@ -5,7 +5,8 @@ import numpy as np
 
 from physics import BEARINGS, DT, MM, Servo
 
-MOTORS = {"stock": Servo(), "agile": Servo(5., 12.), "extreme": Servo(10., 24.)}
+MOTORS = {"stock": Servo(), "agile": Servo(5., 12.), "extreme": Servo(10., 24.),
+          "boost": Servo(16., 36.)}
 WALL_COUNT = dict(running=0, single=1, double=2, corner=2, triple=2)
 MOVES = tuple(WALL_COUNT)
 EXIT_STEPS = 65
@@ -193,10 +194,14 @@ def rollout(env, walk, kind, weights, command, walls=(0, 1), *, full=True, scree
         r.step(sample=log.sample)
     env.command = command
     tracking = []
-    recovery = EXIT_STEPS if full else 14 if kind == "triple" else 5
+    # A boosted flight can last beyond the old 760 ms prediction window.
+    screen_steps = 19 if r.servo == MOTORS["boost"] else 14
+    recovery = EXIT_STEPS if full else screen_steps
+    if not full and kind != "triple" and r.servo != MOTORS["boost"]:
+        recovery = 5
     for i in range(recovery):
         record = env.step(walk.action(env.observe(), i), sample=log.sample)[-1]
-        if screen and i == 13:
+        if screen and i+1 == screen_steps:
             quick = grade(log, kind)
             if not quick["flight"]:
                 return quick

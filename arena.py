@@ -64,12 +64,16 @@ def predict(env, run, walk, move, walls, candidates, command):
 
 
 class Arena(Driver):
-    def __init__(self, profile="extreme", cage=Cage(), skills=EXAMPLES/"arena.json"):
+    def __init__(self, profile="extreme", cage=Cage(), skills=EXAMPLES/"arena.json", drive_path=None):
         robot = Robot(servo=MOTORS[profile], cage=cage)
         super().__init__(Controller(EXAMPLES/"walking", robot=robot))
         self.profile = profile
         self.env = self.controller.env
         bundle = json.loads(skills.read_text())
+        drive = bundle.get("steering", {}).get(profile, self.controller.run["directional"])
+        if drive_path:
+            drive = json.loads(drive_path.read_text())
+        self.drive = DirectionalPolicy(self.env, drive)
         self.skills = {**bundle["extreme"], **bundle.get(profile, {})}
         self.practice = self.corner = "double"
         self.busy = False
@@ -215,7 +219,7 @@ class Arena(Driver):
             self.disturbed = True
         if not self.busy:
             self.env.command = self.command()
-            self.env.step(self.controller.action())
+            self.env.step(self.drive.action(self.env.observe(), self.env.steps))
             return
         if self.phase == "Align":
             self._line_up()
@@ -306,6 +310,7 @@ if __name__ == "__main__":
     parser.add_argument("--trials", type=int, default=0, help="Vary starts per move during verification")
     parser.add_argument("--seed", type=int, default=32890)
     parser.add_argument("--profile", choices=MOTORS, default="extreme")
+    parser.add_argument("--drive", type=Path, help="Manual steering weights from train_drive.py")
     parser.add_argument("--skills", type=Path, default=EXAMPLES/"arena.json")
     for name, default in vars(Cage()).items():
         parser.add_argument("--"+name, type=float, default=default)
@@ -313,7 +318,7 @@ if __name__ == "__main__":
     if args.trials < 0 or (args.trials and not args.verify):
         parser.error("Use --verify and a positive trial count")
     cage = Cage(**{k: vars(args)[k] for k in vars(Cage())})
-    arena = Arena(args.profile, cage, args.skills)
+    arena = Arena(args.profile, cage, args.skills, args.drive)
     if args.verify:
         moves = [args.demo] if args.demo else MOVES
         results = {k: check_positions(arena, k, args.trials, args.seed) if args.trials

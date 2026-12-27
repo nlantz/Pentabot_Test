@@ -289,7 +289,9 @@ def play(player: Driver | Replay, demo=False):
             player.step()
             robot = player.robot
             data = robot.data
-            camera.lookat[:] = [*data.qpos[:2], .22 if robot.cage else .10]
+            # Leave enough headroom for the high jumps under the HUD.
+            height = max(.22, data.qpos[2]-.12) if robot.cage else .10
+            camera.lookat[:] = [*data.qpos[:2], height]
             viewport = mujoco.MjrRect(0, 0, *glfw.get_framebuffer_size(window))
             mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
             panel_marks(scene, robot)

@@ -130,7 +130,7 @@ There is no wall adhesion, scripted lift or midair body torque.
 | agile | 5 N·m | 12 rad/s | 221 mm |
 | extreme | 10 N·m | 24 rad/s | 410 mm |
 
-All three profiles have their own learned single-wall motion. For other
+The three original profiles have their own learned single-wall motion. For other
 moves the lower profiles try the extreme weights at their own torque,
 speed and target increment limits. Only extreme passed both chains in
 this comparison. This does not establish the minimum motors needed.
@@ -143,7 +143,79 @@ and hardware survival at impact are unverified.
 .venv/bin/python arena.py --width 4.88 --depth 4.88 --height 1.22 --friction 0.55
 ```
 
-## How the motions were learned
+## Higher jumps and manual steering
+
+For the higher-power experiment, run
+
+```sh
+.venv/bin/python arena.py --profile boost --demo corner --slow
+.venv/bin/python arena.py --profile boost
+```
+
+The first command launches the two-wall corner push in slow motion.
+The second starts live driving. The ordinary `arena.py` command keeps
+the earlier extreme profile. The boost experiment raises the simulated
+per-joint limits from 10 to 16 N·m and from 24 to 36 rad/s. At the same
+2 kg mass that assumes substantially more powerful actuators without
+any extra battery or actuator weight. Do not treat it as a hardware
+prediction. The viewer follows high flights vertically to keep them
+in frame. Use the bands to judge height.
+
+| Move | Boost peak body height | Time clear of floor | Varied starts |
+| --- | ---: | ---: | ---: |
+| Running | 975 mm | 744 ms | 8/8 |
+| Single | 843 mm | 720 ms | 8/8 |
+| Double | 726 mm | 609 ms | 8/8 |
+| Corner | 836 mm | 754 ms | 8/8 |
+| Triple | 411 mm | 483 ms | 7/8 |
+
+Height and duration are from the fixed practice launches. The running
+jump also moved the center of mass 1.16 m forward. All five practice
+launches passed. A separate 40-attempt check varied the position, wall
+and starting side. It missed one triple. The two profiles were tested
+on different sets of starts, so the rates are not directly comparable.
+
+```sh
+.venv/bin/python arena.py --profile boost --verify
+.venv/bin/python arena.py --profile boost --verify --trials 8 --seed 19231
+```
+
+The new manual driving weights apply to extreme and boost. The launch
+and recovery gaits stay fixed. CMA-ES trained on successive half-second
+commands for translation, translation with yaw, pure turns and a new
+direction. The cost combines planar velocity error and yaw error scaled
+by 0.255 m, with a body contact penalty. The search tried two scales
+and stopped each after four checks five generations apart without a
+0.5% gain. On 32 fresh command sequences (seeds 5170–5201), mean cost
+fell from 0.06081 to 0.05587 on both motor profiles. The trained policy
+won 25 of 32 comparisons. To train another steering policy, use
+
+```sh
+OPENBLAS_NUM_THREADS=1 .venv/bin/python train_drive.py --out runs/new-drive
+.venv/bin/python arena.py --drive runs/new-drive/drive.json
+```
+
+The boost search rewards additional body height beyond the previous
+380 mm reward cap. A separate validation score averages height across
+four walking snapshots and gives any failed trial zero height.
+`--patience 18` ends a search after 18 generations without a gain over
+5 mm in this score. This is a practical plateau for a search seed.
+The triple needed a restart rewarding time clear of the second wall
+and impulse on the third push. Live practice tests use fresh starts
+and include the entire approach. The running, single, double and corner
+searches plateaued after 29, 22, 68 and 66 generations respectively.
+The triple took three searches of 19, 48 and 30 generations. The first
+one never passed. The bundle includes multiple candidates
+so the planner can try alternatives as the approach varies.
+
+```sh
+OPENBLAS_NUM_THREADS=1 .venv/bin/python train_wall.py double \
+  --profile boost --prior examples/arena.json --sigma .03 \
+  --generations 160 --patience 18 --out runs/new-double
+.venv/bin/python arena.py --profile boost --skills runs/new-double/arena.json --demo double
+```
+
+## How the original motions were learned
 
 The Stage 5 walking weights remain fixed. Sep-CMA searches two launch
 distances and twelve sets of fifteen joint increments, each used for two

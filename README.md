@@ -23,6 +23,12 @@ before running the learning tests.
 
 ## Wall jumps
 
+For the biggest jumps, run `.venv/bin/python arena.py --profile boost`.
+Click the window and press **1** for the 97.5 cm running jump, **4** for
+the corner rebound or **5** for the triple. Press **B** after recovery
+for slow replay. See [boost results](docs/arena.md#higher-jumps-and-manual-steering)
+for motor assumptions and limits.
+
 With `requirements-rl.txt` installed, start a slow three-push chain in the corner.
 
 ```sh

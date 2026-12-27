@@ -109,3 +109,26 @@ def test_explicit_practice_move_overrides_context_in_a_narrow_cage():
     arena.key(glfw.KEY_X, glfw.PRESS)
     arena.key(glfw.KEY_J, glfw.PRESS)
     assert arena.move == "double"
+
+
+@pytest.mark.parametrize("move,minimum", [
+    ("running", .95), ("single", .82), ("double", .70), ("corner", .81), ("triple", .39),
+])
+def test_boost_jumps_clear_previous_heights_and_recover(move, minimum):
+    report = verify(Arena("boost"), move)
+    assert report["passed"], report
+    assert report["peak_m"] > minimum
+
+
+def test_steering_weights_only_affect_manual_driving():
+    arena = Arena()
+    assert not np.array_equal(arena.drive.weights, arena.controller.directional.weights)
+    arena.key(glfw.KEY_A, glfw.PRESS)
+    start = arena.robot.data.qpos[1]
+    for _ in range(30):
+        arena.step()
+    assert arena.robot.data.qpos[1] > start + .10
+    arena.key(glfw.KEY_A, glfw.RELEASE)
+    for _ in range(25):
+        arena.step()
+    assert np.linalg.norm(arena.robot.data.qvel[:3]) < .02
