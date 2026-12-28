@@ -29,13 +29,18 @@ root, start with one command.
    friction pairs and target settings. On a small screen use the divider to
    resize panes and scroll inside them. Screenshots below use 1110 × 695 pixels.
 3. **Train.** Click Use smoke budget under Design for the short path. Select
-   the desired policies in Train. Review preflight, check Train anyway and
-   click Train. A new timestamped run appears in the path box. To try a resume,
-   set the total and per-skill budgets to at least two batches in Design.
+   the desired policies in Train. Set **Total steps** and **Per skill** there.
+   PPO uses complete batches of the size shown above those fields. Review
+   Preflight on the right, check **Train anyway** under the budgets and click
+   **Train**. A new timestamped run appears in the path box. To try a resume,
+   set the total and per-skill budgets to at least two batches.
    Click Interrupt during a rollout. Wait for the cancellation checkpoint.
    Use Open run to recover the saved design, then Resume into a fresh directory.
    Logs report elapsed time, throughput, validation measurements, target,
-   saturation and the stop reason. A worker error appears in this same log.
+   saturation and the stop reason. **Active** counts the control ticks on which
+   the training policy could act. **Mean forward** is the signed speed in
+   the requested direction, in m/s. The sustained measurements can still be
+   zero while this mean improves. A worker error appears in this same log.
 4. **Evaluate and compare.** Choose latest or best, then Evaluate. Inspect
    `final/report.json` and Replay failure. Select two directories in Compare.
    Check the settings diff and matched conditions before comparing success rates.
@@ -230,8 +235,37 @@ four wall gaps, opponent presence, position, rotation, linear and angular
 velocities and rotor rate. Alter channel order, hz, latency_ms, noise, bias
 and dropout in Design. Resets clear buffers. Transitions preserve them.
 The policy also receives requested movement, yaw, aim, button states, latched
-directions, elapsed times, dispatch state and its prior action. There is no
+directions, elapsed times, dispatch state, selected strike axes, its prior
+action and the previous motor targets relative to neutral. Two shared clocks
+at 2 and 3 Hz supply sine and cosine features scaled by the command. There is no
 reward, scenario tag, target transform or future rollout in the driver.
+
+### Policy version and practice
+
+Start a fresh **Train** run for `spider-2`. Existing experiment JSON files
+still load. The action meanings and observation sizes changed, so earlier
+`spider-1` checkpoints cannot resume or transfer to this controller.
+
+Drive outputs adjust each joint by up to 0.40 rad around a bounded reference.
+The controller smooths the targets and enforces the configured slew and joint
+limits. If enabled, the IMU lets the reference reflect planar bends during
+inversion. With valid switches or force samples, each loaded foot opposes the
+requested motion. A trailing foot approaching its travel limit unloads and
+can return when the sensor reports release. The geometry for this calculation
+comes from the neutral design. There is no fixed leg order. Without contact
+sensing the policy supplies the movement directly. Compare the untrained
+baseline to see how much motion comes from this feedback before learning.
+Launch, wall, brace and climb use slew-limited changes to motor targets. Strike
+adds a residual on the selected limb. During coasting only that limb can be
+powered by a strike.
+
+Drive practice includes sustained requests through the top of the configured
+stick range, braking, reversals and recovery. Other skills mix short local
+opportunities with full approaches. Held-out evaluation keeps the complete
+trials and the omitted or mistimed input probes. PPO updates the actor only
+for dispatched actions and, for attack, only for the selected limb. The value
+function learns from the full sequence, including the consequences of a push,
+flight and landing.
 
 ## Reading evidence
 
@@ -310,6 +344,14 @@ finishes a rollout and starts a new one on resume. It restores the policy and
 optimizer on a compatible continuation. It does not resume a half-finished
 physics trajectory. Inspect `curve.json`, `result.json`, `best.json`,
 `best-SKILL.json` and `latest.json`. Select a specific step directory or best.
+The trainer ranks complete checks by success rate and uses partial progress
+to break ties. Drive rewards supported progress up to the requested speed
+and penalizes overshoot, lateral drift, yaw error and dragging. The other
+skills measure takeoff and flight, powered wall work, loaded support and rise,
+or hits and recovery. These scores never satisfy a pass threshold by themselves.
+Later skills use the best validated checkpoint from the preceding skill.
+An interruption preserves the latest optimizer state without replacing a
+completed best check with missing trials.
 
 ```sh
 $py -m workbench train runs/owner.json --resume runs/owner --out runs/continued --train-anyway

@@ -4,6 +4,9 @@ from dataclasses import dataclass
 import numpy as np
 
 from .design import SKILLS
+from .drive import Drive
+
+CLOCKS = (2, 3)
 
 COMMAND = [
     "forward",
@@ -20,8 +23,27 @@ COMMAND = [
     "jump_left",
     "age_jump",
     "age_attack",
+    *(
+        f"{hz}Hz_{wave}_{axis}"
+        for hz in CLOCKS
+        for wave in ("sin", "cos")
+        for axis in ("movement", "forward", "left", "yaw")
+    ),
     *SKILLS,
 ]
+
+
+def observation_size(w):
+    return len(w.sensors.vector()) + len(COMMAND) + 3 * len(w.axes)
+
+
+def action_mask(obs, skill, axes):
+    """Select the commanded joint outputs in a batched policy observation."""
+    if skill == "attack":
+        end = -axes - len(COMMAND)
+        return obs[:, end - axes : end]
+    index = SKILLS.index(skill) - len(SKILLS) - axes
+    return obs[:, index : index + 1]
 
 
 @dataclass(frozen=True)
@@ -44,6 +66,10 @@ class Controller:
         self.config = w.spec["control"]
         self.available = set(available)
         self.previous = np.zeros(len(w.axes))
+        self.neutral = w.neutral.copy()
+        self.reference = self.neutral.copy()
+        self.limits = w.limits.copy()
+        mirrored = []
         self.active = "drive"
         self.jumped = self.attacked = -10.0
         self.direction = (0.0, 0.0)
@@ -64,6 +90,7 @@ class Controller:
                 for a in b["axes"]:
                     axis = np.array(a["axis"], float)
                     axis /= np.linalg.norm(axis)
+                    mirrored.append(abs(axis[2]) < 1e-6)
                     R *= Rotation.from_rotvec(axis * np.deg2rad(a["neutral"]))
                     self.extension.append(R.apply(np.cross(axis, [1.0, 0.0, 0.0]))[:2])
             if leg["tip"]["type"] == "spike":
@@ -73,6 +100,7 @@ class Controller:
                 )
         self.aim = (0.0, 0.0)
         self.extension = np.asarray(self.extension)
+        self.drive = Drive(w, mirrored)
         self.push_open = False
         self.airborne = False
         self.last_time = -1.0
@@ -173,6 +201,13 @@ class Controller:
         if previous != self.active:
             self.history.append(dict(t=t, skill=self.active, status="active", ended=previous))
         aim = self.aim if self.striking else cmd.aim
+        self.move, self.yaw = np.asarray(cmd.move), cmd.yaw
+        self.samples = values
+        # The policy can use shared clocks for coordination. No clock
+        # directly drives a motor or assigns a phase to a leg.
+        phase = 2 * np.pi * t * np.asarray(CLOCKS)
+        waves = np.column_stack((np.sin(phase), np.cos(phase))).ravel()
+        motion = [min(1, np.linalg.norm(self.move) + abs(cmd.yaw)), *cmd.move, cmd.yaw]
         inputs = [
             *cmd.move,
             cmd.yaw,
@@ -185,16 +220,36 @@ class Controller:
             *self.direction,
             min(1.0, t - self.jumped),
             min(1.0, t - self.attacked),
+            *np.outer(waves, motion).ravel(),
             *(k == self.active or (k == "attack" and self.striking) for k in SKILLS),
         ]
-        return np.concatenate([sensors.vector(), inputs, self.previous]).astype(np.float32)
+        history = (self.reference - self.neutral) / np.diff(self.limits).ravel()
+        strike_axes = self.limb if self.striking else np.zeros_like(self.previous)
+        return np.concatenate([sensors.vector(), history, strike_axes, inputs, self.previous]).astype(
+            np.float32
+        )
+
+    def joint_change(self, action, driving):
+        slew = self.config["slew"]
+        if driving:
+            desired = self.drive.target(self.move, self.yaw, self.samples, action)
+            change = 0.4 * (desired - self.reference)
+        else:
+            self.drive.relax()
+            change = slew * action
+        target = np.clip(self.reference + np.clip(change, -slew, slew), *self.limits.T)
+        delta = (target - self.reference) / slew
+        self.reference = target
+        return delta
 
     def apply(self, outputs):
         action = np.asarray(outputs.get(self.active, np.zeros_like(self.previous)), float).copy()
+        self.reaching = False
         if self.active == "flight":
             # Brief reach in the unsnapped approach direction, then coast.
             if self.time - self.jumped < self.config["launch_s"] + 0.12 and not self.touched:
                 action = 0.6 * (self.extension @ self.direction)
+                self.reaching = bool(action.any())
         if self.striking and "attack" in outputs:
             action[self.limb] += 0.65 * np.asarray(outputs["attack"])[self.limb]
         self.previous = np.clip(action, -1, 1)
@@ -206,7 +261,10 @@ def advance(w, controller, outputs, sample=None):
     w.attack = controller.striking
     w.aim = controller.aim
     w.enabled[:] = True
-    if controller.active == "flight" and (controller.touched or not action.any()):
+    if controller.active == "flight" and not controller.reaching:
         w.enabled[:] = controller.limb if controller.striking else False
-    w.step(action, sample=sample)
+    w.step(
+        controller.joint_change(action, controller.active == "drive" and "drive" in outputs),
+        sample=sample,
+    )
     return action

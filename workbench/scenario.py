@@ -18,6 +18,15 @@ CASES = dict(
 )
 PROBES = {"no_press", "late", "bad_aim", "absent"}
 
+# Keep the evaluation suite balanced. Spend more of the training budget
+# driving, requesting a push, or attempting a strike than observing probes.
+PRACTICE = {
+    **CASES,
+    "drive": ("run", "run", "reversal", "run", "run", "recovery"),
+    "wall": ("second", "no_press", "late", "second", "second", "second"),
+    "attack": ("ground", "air", "ground", "bad_aim", "air", "absent"),
+}
+
 
 @dataclass
 class Scenario:
@@ -48,7 +57,7 @@ class Scenario:
         # and contacts. The motor reference is independent of the hidden pose.
         w.target = w.neutral.copy()
         w.data.qvel[:3] = self.velocity
-        w.step(count=int(rng.integers(12, 36)))
+        w.step(count=int(rng.integers(1, 3)) * w.steps)
         w.bus.clear()
         w.log.counts.clear()
         w.log.timeline.clear()
@@ -69,6 +78,16 @@ def scenario(s, skill, variant, seed, *, local=False, training=False, perturb=0.
     magnitude = rng.uniform(*e["magnitude"]) if training or skill != "drive" else 1.0
     yaw = rng.uniform(-e["yaw"], e["yaw"]) if skill == "drive" else 0.0
     inverted = e["adverse"] and ((seed % 2 == 0 if variant == "recovery" else seed % 3 == 1))
+    if training and skill == "drive":
+        # Include the top of the analog range exactly. A continuous uniform
+        # sample almost never reaches the full-speed part of the drive gate.
+        if rng.random() < 0.7:
+            magnitude = e["magnitude"][1]
+        if local:
+            if variant != "recovery":
+                inverted = False
+            if rng.random() < 0.7:
+                yaw = 0.0
     onset = int(rng.uniform(*e["timing"]) / PERIOD)
     if local:
         onset = int(rng.integers(0, 3))
@@ -109,7 +128,19 @@ def scenario(s, skill, variant, seed, *, local=False, training=False, perturb=0.
     if variant == "late":
         follow = min(count - 1, onset + 39)
     release = follow + int(rng.uniform(0.35, 0.9) / PERIOD)
-    interrupt = training and rng.random() < 0.15
+    interrupt = training and skill != "drive" and rng.random() < 0.15
+    if local and training and skill != "drive":
+        # Include the consequences of the command and time for recovery.
+        # Longer approaches and complete trials remain in the broader mix.
+        control = s["control"]
+        end = onset + round((control["launch_s"] + control["flight_s"]) / PERIOD)
+        if skill == "wall":
+            end = follow + round(control["push_s"] / PERIOD)
+        if skill in ("brace", "climb"):
+            end = release
+        if skill == "attack":
+            end = (follow if variant == "air" else onset) + round(control["attack_s"] / PERIOD)
+        count = min(count, end + round((0.25 + control["recover_s"]) / PERIOD))
     commands = []
     for i in range(count):
         v = move.copy()
@@ -125,15 +156,13 @@ def scenario(s, skill, variant, seed, *, local=False, training=False, perturb=0.
         attack = (
             skill == "attack" and variant != "absent" and i == (follow if variant == "air" else onset)
         )
-        if training and i >= release:
-            v *= 0
         if skill in ("brace", "climb") and i >= follow:
             v *= 0
         commands.append(
             Command(
                 i * PERIOD,
                 tuple(v),
-                yaw,
+                yaw if any(v) or not training or (variant == "recovery" and not local) else 0.0,
                 tuple(aim),
                 jump,
                 attack,

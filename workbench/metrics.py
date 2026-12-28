@@ -19,6 +19,8 @@ class Sample:
     over: bool = False
     z: float = 0.0
     com: float = 0.0
+    vertical: float = 0.0
+    takeoff_com: float | None = None
     launch: bool = False
     stable: bool = False
     tracking: bool = False
@@ -52,6 +54,8 @@ class Meter:
         }
         self.origin = w.data.qpos[:2].copy()
         self.heading = np.array([1.0, 0.0])
+        self.launch_time = None
+        self.takeoff_com = None
 
     def start(self, cmd, driver):
         self.cmd, self.driver = cmd, driver
@@ -67,7 +71,8 @@ class Meter:
         w, d = self.w, self.w.data
         target = w.spec["targets"]["drive"]
         R = d.xmat[1].reshape(3, 3)
-        v = (R.T @ d.qvel[:3])[:2]
+        # A vertical drop with a pitched body is not planar travel.
+        v = R[:2, :2].T @ d.qvel[:2]
         forward = float(v @ self.unit)
         lateral = float(v[1] * self.unit[0] - v[0] * self.unit[1])
         yaw = float(d.qvel[5] - self.cmd.yaw)
@@ -129,6 +134,21 @@ class Meter:
         r.stable = bool(
             r.floor and not r.bad and abs(d.qvel[2]) < 0.25 and np.linalg.norm(d.qvel[3:5]) < 1.0
         )
+        previous = self.rows[-1] if self.rows else None
+        if previous:
+            r.vertical = (r.com - previous.com) / w.dt
+        if r.launch:
+            self.launch_time = r.t
+            self.takeoff_com = None
+        if self.launch_time is not None:
+            if r.t - self.launch_time > w.spec["control"]["launch_s"] + 0.1:
+                self.launch_time = None
+            elif previous and previous.floor and not r.floor and r.low > 0:
+                self.takeoff_com = previous.com
+                self.launch_time = None
+        if r.floor:
+            self.takeoff_com = None
+        r.takeoff_com = self.takeoff_com
         self.rows.append(r)
 
 
@@ -141,6 +161,29 @@ def longest(rows, predicate):
         elif i - start + 1 > best[1] - best[0]:
             best = (start, i + 1)
     return rows[best[0] : best[1]]
+
+
+def drive_terms(rows, goal):
+    """Signed progress up to the stick request, with a separate tracking cost."""
+    progress = error = 0.0
+    for r in rows:
+        if r.requested and r.floor and not (r.bad or r.drag):
+            progress += max(-goal["speed"], min(r.forward, r.requested))
+        excess = max(0.0, r.forward - r.requested) if r.requested else abs(r.forward)
+        error += (excess + 0.4 * abs(r.lateral)) / goal["speed"] + 0.08 * abs(r.yaw_error)
+    return progress / (len(rows) * goal["speed"]), min(1.0, error / len(rows))
+
+
+def loaded_faces(r, goal):
+    return {
+        int(key[-1]) % 2
+        for key, (force, slip, _, _) in r.walls.items()
+        if force >= goal["force"] and slip <= goal["slip"]
+    }
+
+
+def holding(r, skill, goal):
+    return not r.floor and r.hold == skill and len(loaded_faces(r, goal)) == 2
 
 
 def flight(s, rows, dt):
@@ -220,7 +263,18 @@ def verdict(s, skill, rows, events=(), variant=""):
     drag = sum(r.drag for r in rows) * dt
     stable = longest(rows, lambda r: r.stable and r.tracking)
     if skill == "launch":
-        return flight(s, rows, dt)
+        result = flight(s, rows, dt)
+        onset = next((r.t for r in rows if r.launch), None)
+        if onset is not None:
+            result["loaded_upward_m_s"] = max(
+                (
+                    max(0.0, r.vertical)
+                    for r in rows
+                    if onset <= r.t < onset + s["control"]["launch_s"] and r.floor and not r.bad
+                ),
+                default=0.0,
+            )
+        return result
     if skill == "drive":
 
         def good(r):
@@ -242,8 +296,12 @@ def verdict(s, skill, rows, events=(), variant=""):
                 for part in (rows[: len(rows) // 3], rows[len(rows) * 2 // 3 :])
             )
             ok &= any(not r.requested and r.tracking for r in rows)
+        progress, error = drive_terms(rows, g)
+        moving = [r.forward for r in rows if r.requested]
         return dict(
             passed=bool(ok),
+            mean_forward=sum(moving) / max(1, len(moving)),
+            quality=progress - error - sum(r.bad or r.drag for r in rows) / len(rows),
             drag_s=drag,
             sustained_s=len(sustained) * dt,
             sustained=min((r.forward for r in sustained), default=0.0),
@@ -325,20 +383,7 @@ def verdict(s, skill, rows, events=(), variant=""):
         )
     b = t["brace"]
 
-    def holding(r):
-        walls = [
-            int(k[-1])
-            for k, (force, slip, _, _) in r.walls.items()
-            if force >= b["force"] and slip <= b["slip"]
-        ]
-        return (
-            not r.floor
-            and r.hold == skill
-            and any(i % 2 == 0 for i in walls)
-            and any(i % 2 for i in walls)
-        )
-
-    held = longest(rows, holding)
+    held = longest(rows, lambda r: holding(r, skill, b))
     rise = held[-1].com - held[0].com if held else 0.0
     ok = len(held) * dt >= b["hold_s"]
     if skill == "climb":
@@ -346,6 +391,12 @@ def verdict(s, skill, rows, events=(), variant=""):
     return dict(
         passed=bool(ok),
         hold_s=len(held) * dt,
+        support_s=len(
+            longest(
+                rows, lambda r: not r.floor and not r.bad and r.hold == skill and loaded_faces(r, b)
+            )
+        )
+        * dt,
         rise=rise,
         floor_s=sum(r.floor for r in rows) * dt,
         peak_slip=max((v[1] for r in held for v in r.walls.values()), default=0.0),

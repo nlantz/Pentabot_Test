@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "examples/workbench/reference.json"
 DEFAULT = json.loads(REFERENCE.read_text())
 SKILLS = list(DEFAULT["targets"])
-MODEL = "spider-1"
+MODEL = "spider-2"
 PERIOD = 0.02
 
 
@@ -199,6 +199,9 @@ def manifest(world):
     layout = dict(
         command=COMMAND,
         previous=world.axes,
+        reference=dict(axes=world.axes, scale="offset from neutral / joint travel"),
+        strike_axes=world.axes,
+        drive="bounded offsets with sensed stance and slew-limited tracking",
         bounds=[-1, 1],
         actions=list(zip(world.axes, world.motors)),
         limits=world.limits.tolist(),
@@ -223,7 +226,7 @@ def require_layout(stored, current, *, transfer=False):
     check(
         fingerprint(stored["layout"]) == fingerprint(current["layout"]) and verdict != "incompatible",
         "checkpoint.layout",
-        "incompatible channels, normalization or axes",
+        "incompatible policy version, channels, normalization or axes. Start a fresh Train run.",
     )
     check(transfer or verdict != "transfer only", "checkpoint", "explicit transfer required")
     return verdict

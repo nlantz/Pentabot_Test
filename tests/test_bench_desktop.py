@@ -26,6 +26,18 @@ if __name__ == "__main__":
     e.show()
     app.processEvents()
     assert not e.grab().isNull()
+    e.steps.setValue(1000000)
+    e.per_skill.setValue(333328)
+    assert e.spec["training"]["budget"] == 1000000
+    assert e.spec["training"]["per_skill"] == 333328
+    e.details.setCurrentText("Sensors")
+    e.start_train()
+    assert e.details.currentText() == "Preflight" and "Train anyway" in e.status.text()
+    e.override.setChecked(True)
+    e.per_skill.setValue(1)
+    e.start_train()
+    assert "one batch" in e.status.text()
+    e.per_skill.setValue(333328)
     e.watts.setValue(30)
     e.suite.setCurrentText("minimal")
     e.height_unit.setCurrentText("ft")

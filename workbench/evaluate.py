@@ -17,6 +17,38 @@ def predict(models, driver, obs):
     return {k: models[k].predict(obs, deterministic=True)[0] for k in keys if k in models}
 
 
+def quality(s, skill, result):
+    """Tie-break equal success rates with partial physical progress."""
+    goal = s["targets"][skill]
+
+    def fraction(key, target):
+        return min(1.0, max(0.0, result.get(key, 0.0) / target))
+
+    if skill == "drive":
+        return result["quality"]
+    if skill == "launch":
+        upward = fraction("loaded_upward_m_s", np.sqrt(2 * 9.81 * goal["height"]))
+        if result.get("com", 0) <= 0:
+            return 0.05 * upward
+        height = fraction(goal["metric"], goal["height"])
+        clearance = fraction("clearance", goal["height"])
+        return 0.6 * height + 0.25 * clearance + 0.1 * result["landed"] + 0.05 * upward
+    if skill == "wall":
+        powered = fraction("work", goal["work"])
+        return powered * (
+            0.5 * fraction("impulse", goal["impulse"]) + 0.5 * fraction("outgoing", goal["outgoing"])
+        )
+    if skill == "attack":
+        return (
+            fraction("hit", goal["hits"])
+            + 0.1 * result["recovered"]
+            - 0.25 * min(2, result["received"])
+        )
+    duration = s["targets"]["brace"]["hold_s"]
+    hold = 0.9 * fraction("hold_s", duration) + 0.1 * fraction("support_s", duration)
+    return hold if skill == "brace" else 0.5 * (hold + fraction("rise", goal["rise"]))
+
+
 def trial(s, models, plan, record=False):
     w = plan.start(s)
     driver = Controller(w, models)
@@ -58,6 +90,7 @@ def trial(s, models, plan, record=False):
         0.0,
     )
     result.update(
+        quality=quality(scoring, skill, result),
         skill=skill,
         variant=plan.variant,
         scene=plan.scene,
@@ -101,7 +134,7 @@ def summary(rows):
     eligible = [r for r in rows if r["eligible"]]
     n = len(eligible)
     k = sum(r["passed"] for r in eligible)
-    return dict(
+    group = dict(
         eligible=n,
         excluded=len(rows) - n,
         successes=k,
@@ -109,7 +142,11 @@ def summary(rows):
         ci95=interval(k, n),
         missing=sum("missing" in r for r in rows),
         measurements=[r.get("measured", 0.0) for r in eligible],
+        quality=sum(r.get("quality", 0.0) for r in eligible) / max(1, n),
     )
+    if any("mean_forward" in r for r in eligible):
+        group["mean_forward"] = sum(r.get("mean_forward", 0.0) for r in eligible) / n
+    return group
 
 
 def evaluate(
@@ -142,7 +179,7 @@ def evaluate(
                         skill,
                         variant,
                         seed,
-                        local=bool((i // 4) % 2) if skill == "attack" else bool(i % 2),
+                        local=bool((i // 4) % 2) if skill == "attack" and not compact else bool(i % 2),
                         perturb=delta,
                     )
                     plans.append(plan)

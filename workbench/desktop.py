@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from .compare import comparison, evidence
 from .contact import SCENES
 from .design import compare, compatibility, legs, load, manifest, recipe, resolve, save, unique
-from .driver import COMMAND, Controller, Command
+from .driver import Controller, Command, observation_size
 from .preflight import assess
 from .preview import Preview
 from .sensors import PRESETS, preset
@@ -232,11 +232,12 @@ class Editor(QMainWindow):
         for field in self.skill_boxes.values():
             field.toggled.connect(self.choose_skills)
         train.addWidget(row(*self.skill_boxes.values()))
-        self.steps = QSpinBox()
-        self.steps.setRange(1, 2**31 - 1)
-        self.steps.setKeyboardTracking(False)
-        self.steps.valueChanged.connect(self.quick)
-        train.addWidget(row(QLabel("Total PPO step budget"), self.steps))
+        self.steps, self.per_skill = QSpinBox(), QSpinBox()
+        for field in (self.steps, self.per_skill):
+            field.setRange(1, 2**31 - 1)
+            field.setKeyboardTracking(False)
+            field.valueChanged.connect(self.quick)
+        train.addWidget(row(QLabel("Total steps"), self.steps, QLabel("Per skill"), self.per_skill))
         self.override = QCheckBox("Train anyway with the displayed warnings")
         train.addWidget(self.override)
         self.run = QLineEdit()
@@ -336,16 +337,18 @@ class Editor(QMainWindow):
         )
         self.summary.setText(
             f"{len(w.tips)} legs   ·   {len(w.axes)} DOF   ·   {w.mass:.3f} kg   ·   "
-            f"{w.bus.watts:g} W   ·   {len(w.sensors.vector())+len(COMMAND)+len(w.axes)} inputs   /   "
+            f"{w.bus.watts:g} W   ·   {observation_size(w)} inputs   /   "
             f"{len(w.axes)} actions\nFootprint   {w.footprint[0]:.3f} × {w.footprint[1]:.3f} m    "
             f'·    {max(w.bus.cfg["torque"]):g} Nm   /   {max(w.bus.cfg["speed"]):g} rad/s max'
         )
         t = s["training"]
         self.steps.setValue(t["budget"])
+        self.per_skill.setValue(t["per_skill"])
+        batch = t["rollout"] * t["workers"]
         for k, field in self.skill_boxes.items():
             field.setChecked(k in s["skills"])
         self.budget.setText(
-            f'{", ".join(s["skills"])}\n{t["budget"]} steps   ·   {t["per_skill"]} per skill'
+            f'{", ".join(s["skills"])}\n{batch:,} steps per batch'
             f'   ·   {t["workers"]} workers   ·   {t["seconds"]} s cap\n'
             "Wall requires launch. Include drive for recovery and launch for airborne strikes."
         )
@@ -370,6 +373,8 @@ class Editor(QMainWindow):
         s = deepcopy(self.spec)
         if source is self.steps:
             s["training"]["budget"] = self.steps.value()
+        elif source is self.per_skill:
+            s["training"]["per_skill"] = self.per_skill.value()
         elif source is self.suite and self.suite.currentText() in PRESETS:
             s["sensing"]["channels"] = preset(self.suite.currentText())
         elif source is self.watts:
@@ -568,7 +573,18 @@ class Editor(QMainWindow):
         if self.process.state() != QProcess.NotRunning or not self.update_design():
             return
         if not self.override.isChecked():
-            self.status.setText("Review preflight and select Train anyway to continue")
+            self.details.setCurrentText("Preflight")
+            self.override.setFocus()
+            self.status.setText(
+                "Review Preflight on the right. Check Train anyway below Per skill, then click Train."
+            )
+            return
+        t = self.spec["training"]
+        batch = t["rollout"] * t["workers"]
+        if min(t["budget"], t["per_skill"]) < batch:
+            self.status.setText(
+                f"Total steps and Per skill each need at least one batch ({batch:,} steps)."
+            )
             return
         path = location("ppo")
         source = path.with_suffix(".json")
@@ -597,15 +613,31 @@ class Editor(QMainWindow):
             line = bytes(self.process.readLine()).decode(errors="replace").strip()
             try:
                 event = json.loads(line)
-                if "skill" in event:
+                if "training" in event:
+                    line = (
+                        f'{event["training"].upper()}  ·  {event["skill_steps"]:,} / {event["per_skill"]:,}'
+                        f' steps  ·  Active {event["dispatched_steps"]:,} / {event["control_steps"]:,}'
+                        f'  ·  Next validation at {event["next_validation"]:,}'
+                    )
+                elif "skill" in event:
                     g = event["validation"]
+                    motion = (
+                        f'Mean forward {g["mean_forward"]:.3f} m/s  ·  ' if "mean_forward" in g else ""
+                    )
+                    status = f'{g["missing"]} missing' if g["missing"] else f'{g["rate"]:.0%}'
+                    best = (
+                        f'{event["best_rate"]:.0%} at {event["best_step"]:,}'
+                        if event["best_step"]
+                        else "pending"
+                    )
                     line = (
                         f'{event["skill"].upper()}  ·  {event["steps"]} steps  ·  {event["steps_s"]:.1f}/s'
-                        f'  ·  {event["elapsed_s"]:.1f}s\n{g["measurements"]} vs {event["target"]}\n'
-                        f'Validation {g["rate"]:.0%}   Best {event["best_rate"]:.0%}   '
+                        f'  ·  {event["elapsed_s"]:.1f}s\n{motion}{g["measurements"]} vs {event["target"]}\n'
+                        f'Active {event["dispatched_steps"]:,} / {event["control_steps"]:,}   '
+                        f"Validation {status}   Best {best}   "
                         f'Power limit {event["saturation_s"]:.3f}s   {event["status"]}\n'
                     )
-            except (ValueError, TypeError):
+            except (KeyError, ValueError, TypeError):
                 pass
             self.log.appendPlainText(line)
 

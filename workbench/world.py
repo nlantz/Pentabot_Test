@@ -228,6 +228,23 @@ class World(Robot):
         )
         self.footprint = np.ptp(self.bounds().reshape(-1, 3), axis=0)
         self.travel = np.diff(self.limits).ravel()
+        # Cache geometry once at the design's neutral pose, before any spawn.
+        # No runtime pose, world velocity or contacts enter this mapping.
+        self.feet = self.data.site_xpos[: len(self.tips)] - self.data.xpos[1]
+        self.leg_index = np.array([list(self.tips).index(k.split(".")[0] + ".tip") for k in self.axes])
+        joints = slice(1, 1 + len(self.axes))
+        jac = np.cross(
+            self.data.xaxis[joints],
+            self.data.site_xpos[self.leg_index] - self.data.xanchor[joints],
+        )
+        self.foot_inverse = np.zeros_like(jac)
+        for i in range(len(self.tips)):
+            mask = self.leg_index == i
+            columns = jac[mask]
+            # Damped inverse also works for legs with fewer than three axes.
+            self.foot_inverse[mask] = columns @ np.linalg.inv(
+                columns.T @ columns + 0.025**2 * np.eye(3)
+            )
 
     def interference(self, tolerance=1e-6):
         return [

@@ -4,16 +4,19 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import signal
 from time import monotonic
 
 import numpy as np
 import torch
 from stable_baselines3 import PPO
+from stable_baselines3.common.policies import ActorCriticPolicy
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from .design import SKILLS, check, manifest, require_layout, save, resolve
 from .evaluate import evaluate
+from .driver import action_mask
 from .learn import SkillEnv
 from .preflight import assess
 from .world import World
@@ -74,11 +77,44 @@ def workers(s, k, frozen, stage=0):
     return DummyVecEnv([make]) if n == 1 else SubprocVecEnv([make] * n, start_method="fork")
 
 
+class SkillPolicy(ActorCriticPolicy):
+    """PPO learns from the likelihood of the actions the dispatcher used.
+
+    The critic still sees the entire trajectory, including landings and
+    coasting. A missed command gives the actor no gradient.
+    """
+
+    def __init__(self, *args, skill, **kwargs):
+        self.skill = skill
+        super().__init__(*args, **kwargs)
+
+    def likelihood(self, obs, actions):
+        # The continuous policy uses independent Normal distributions. Mask
+        # before summation so a spike strike trains only its selected limb.
+        mask = action_mask(obs, self.skill, actions.shape[1])
+        distribution = self.action_dist.distribution
+        if not mask.any():
+            return actions.new_zeros(len(obs)), actions.new_zeros(len(obs))
+        return (
+            (distribution.log_prob(actions) * mask).sum(dim=1),
+            (distribution.entropy() * mask).sum(dim=1),
+        )
+
+    def forward(self, obs, deterministic=False):
+        actions, values, _ = super().forward(obs, deterministic)
+        log_prob, _ = self.likelihood(obs, actions)
+        return actions, values, log_prob
+
+    def evaluate_actions(self, obs, actions):
+        values, _, _ = super().evaluate_actions(obs, actions)
+        return values, *self.likelihood(obs, actions)
+
+
 def new_policy(s, env, k):
     t = s["training"]
     n = t["rollout"] * t["workers"]
     return PPO(
-        "MlpPolicy",
+        SkillPolicy,
         env,
         device="cpu",
         seed=t["seed"] + SKILLS.index(k),
@@ -87,7 +123,12 @@ def new_policy(s, env, k):
         n_epochs=t["epochs"],
         learning_rate=t["learning_rate"],
         gamma=0.985,
-        policy_kwargs=dict(log_std_init=-1.0),
+        # Correlate exploration across short stretches of a drive instead
+        # of asking the motors to follow independent noise at 50 Hz.
+        use_sde=k == "drive",
+        sde_sample_freq=5 if k == "drive" else -1,
+        target_kl=0.025,
+        policy_kwargs=dict(skill=k, log_std_init=-2.8 if k == "drive" else -1.0),
     )
 
 
@@ -119,8 +160,6 @@ def write_checkpoint(out, base, models, meta, skill, policy, previous):
             policy.save(file)
         else:
             # Preserve identity of frozen policies including optimizer state.
-            import shutil
-
             shutil.copyfile(previous / file.name, file)
         ids[k] = digest(file)
     deps = meta["dependencies"]
@@ -129,6 +168,38 @@ def write_checkpoint(out, base, models, meta, skill, policy, previous):
     tmp.rename(out / name)
     save(out / "latest.json", dict(path=name))
     return out / name
+
+
+def mark_best(out, skill, path):
+    for label in ("best", "best-" + skill):
+        save(out / (label + ".json"), dict(path=path.name))
+
+
+def counters(env):
+    # DummyVecEnv returns the live Counters. A curve point must own a copy.
+    parts = [dict(worker) for worker in env.get_attr("totals")]
+    return dict(
+        components=parts,
+        dispatched_steps=sum(p["dispatched_steps"] for p in parts),
+        control_steps=sum(p["control_steps"] for p in parts),
+    )
+
+
+def log_training(t, skill, steps, spent, env):
+    batch = t["workers"] * t["rollout"]
+    interval = t["validation_interval"] * batch
+    limit = min(t["per_skill"], spent + t["budget"] - steps) // batch * batch
+    totals = counters(env)
+    event = dict(
+        training=skill,
+        steps=steps,
+        skill_steps=spent,
+        per_skill=t["per_skill"],
+        dispatched_steps=totals["dispatched_steps"],
+        control_steps=totals["control_steps"],
+        next_validation=min(limit, (spent // interval + 1) * interval),
+    )
+    print(json.dumps(event), flush=True)
 
 
 def train(s, out, *, override=False, resume=None, transfer=False, interrupt_after=None):
@@ -186,7 +257,30 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
         for k in selected:
             if stop or steps + batch > t["budget"]:
                 break
-            if spent[k] + batch > t["per_skill"] or progress.get(k, {}).get("passed"):
+            # Carry a completed validation across interruption without
+            # letting the unvalidated cancellation checkpoint displace it.
+            state = progress.get(k, {})
+            best_step = state.get("best_step")
+            if best_step and k == old.get("skill"):
+                source = previous.parent / f"step-{best_step:09d}"
+                if source.exists():
+                    saved = read(source / "checkpoint.json")
+                    check(
+                        saved["skill"] == k
+                        and saved["ids"] == old["ids"]
+                        and saved["dependencies"][k] == old["dependencies"][k],
+                        "checkpoint.best",
+                        "incompatible validation checkpoint",
+                    )
+                    group = saved["progress"]["validation"]
+                    best[k] = (group["rate"], group["quality"])
+                    shutil.copytree(source, out / source.name)
+                    mark_best(out, k, source)
+            attempts = state.get("attempts", 0)
+            if spent[k] + batch > t["per_skill"] or state.get("passed") or attempts >= t["plateau"]:
+                if k in best:
+                    previous = checkpoint(out, "best-" + k)
+                    frozen, _ = restore(previous, s)
                 continue
             policy = frozen.pop(k, None)
             # Refuse to keep descendants whose foundation is being changed.
@@ -194,8 +288,9 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                 if k in parents and child in frozen:
                     check(child in selected, "skills." + child, "retrain dependent or freeze " + k)
                     frozen.pop(child)
+                    progress.pop(child, None)
                     spent[child] = 0
-            stage = progress.get(k, {}).get("stage", 0)
+            stage = state.get("stage", 0)
             env = workers(s, k, frozen, stage)
             try:
                 if policy is None or transfer or old.get("compatibility") == "restart":
@@ -206,7 +301,7 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                 else:
                     policy.set_env(env)
                 policy.set_random_seed(t["seed"] + steps + SKILLS.index(k))
-                attempts = progress.get(k, {}).get("attempts", 0)
+                last_log = None
                 while steps + batch <= t["budget"] and spent[k] + batch <= t["per_skill"]:
                     policy.learn(batch, reset_num_timesteps=False)
                     steps += batch
@@ -221,6 +316,9 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                         or monotonic() >= deadline
                         or (spent[k] // batch) % t["validation_interval"] == 0
                     ):
+                        if last_log is None or monotonic() - last_log >= 30:
+                            last_log = monotonic()
+                            log_training(t, k, steps, spent[k], env)
                         continue
                     training_s = monotonic() - start
                     report = evaluate(
@@ -233,13 +331,17 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                         cancelled=lambda: cancelled,
                     )
                     group = report["summary"][k]
-                    score = (group["rate"], np.mean(group["measurements"]))
-                    improved = k not in best or score > best[k]
-                    if improved:
-                        best[k] = score
-                    attempts = 0 if improved else attempts + 1
+                    score = (group["rate"], group["quality"])
+                    complete = group["eligible"] > 0 and not group["missing"]
                     passed = False
-                    if group["rate"] >= 0.5 * s["evaluation"]["success"] and not stage:
+                    if (
+                        complete
+                        and not stage
+                        and (
+                            group["rate"] >= 0.5 * s["evaluation"]["success"]
+                            or group["quality"] >= 0.15
+                        )
+                    ):
                         stage = 1
                         env.env_method("widen")
                     if report["passed"] and not cancelled:
@@ -253,6 +355,16 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                             cancelled=lambda: cancelled,
                         )
                         passed = report["passed"]
+                        complete = complete and not any(
+                            g["missing"] for g in report["summary"].values()
+                        )
+                    improved = complete and (passed or k not in best or score > best[k])
+                    if improved:
+                        best[k] = score
+                        best_step = steps
+                        attempts = 0
+                    elif complete:
+                        attempts += 1
                     reason = (
                         "cancelled"
                         if cancelled
@@ -275,11 +387,13 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                         steps_s=(steps - sum(old.get("spent", {}).values()) if exact else steps)
                         / max(0.001, training_s),
                         validation=group,
-                        best_rate=best[k][0],
+                        best_rate=best[k][0] if k in best else 0.0,
+                        best_quality=best[k][1] if k in best else None,
+                        best_step=best_step,
                         target=s["targets"][k],
                         saturation_s=sum(r.get("power_s", 0) for r in report["trials"]),
                         torque_s=sum(r.get("torque_s", 0) for r in report["trials"]),
-                        components=env.get_attr("totals"),
+                        **counters(env),
                         status=(
                             reason
                             if stop or passed or boundary or attempts >= t["plateau"]
@@ -287,7 +401,9 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                         ),
                     )
                     curve.append(row)
-                    progress[k] = dict(stage=stage, attempts=attempts, passed=passed)
+                    progress[k] = dict(
+                        stage=stage, attempts=attempts, passed=passed, best_step=best_step
+                    )
                     meta = dict(
                         curriculum=progress,
                         steps=steps,
@@ -300,13 +416,17 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                     )
                     previous = write_checkpoint(out, base, models, meta, k, policy, previous)
                     if improved:
-                        for label in ("best", "best-" + k):
-                            save(out / (label + ".json"), dict(path=previous.name))
+                        mark_best(out, k, previous)
                     save(out / "curve.json", curve)
                     print(json.dumps(row, allow_nan=False), flush=True)
                     if stop or passed or attempts >= t["plateau"]:
                         break
                 frozen[k] = policy
+                if not stop and k in best and best_step != steps:
+                    # Keep latest for resuming. Freeze the validated weights
+                    # (including their hashes) for every dependent skill.
+                    previous = checkpoint(out, "best-" + k)
+                    frozen, _ = restore(previous, s)
             finally:
                 env.close()
     except FloatingPointError as exc:
