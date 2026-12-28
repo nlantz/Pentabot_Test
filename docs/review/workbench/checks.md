@@ -57,7 +57,9 @@ subset passed 141 tests alone. Two existing Gymnasium warnings concern the
 legacy observation space's unbounded limits. Loading CAD and running PPO in
 one interpreter also produced nanobind teardown warnings, so the test runner
 now starts the five [PPO checks](../../../tests/ppo_checks.py) in a separate
-process, as the desktop does.
+process, as the desktop does. The isolated run passed all 189 top-level
+tests in 45.28 s, including that five-check subprocess. The native cleanup
+warning did not recur.
 
 The integrated smoke command took 36.9 s with 128 PPO training steps.
 The 90 W and 6 W runs each completed 16 steps including a boundary restart.

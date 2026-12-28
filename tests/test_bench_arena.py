@@ -98,9 +98,9 @@ def test_fast_sweep():
     assert not any("hazard" in k for k in w.log.active)
     assert any(e["active"] and e["phase"] == "end" for e in w.events)
 
+
 def test_vertical_nose_approaches_instead_of_retreating():
     w = World(load(), "vertical")
     start = w.data.body("opponent").xpos[0]
     w.step(count=100)
-    assert w.data.body("opponent").xpos[0] < start-.005
-
+    assert w.data.body("opponent").xpos[0] < start - 0.005
