@@ -1,7 +1,37 @@
 # Pentabot
 
-Five identical legs, 15 independent revolute joints. The mechanical review
-is approved. The reference pose is a starting point only.
+## Simulation workbench
+
+Design a radial spider, inspect the actual MuJoCo model, train selected
+PPO skills, compare measured results and pilot the saved controller.
+The human chooses the approach, timing and aim. The robot coordinates
+its joints under the configured sensing and electrical limits.
+
+After the [Ubuntu setup](#ubuntu-setup), install the learning packages
+and SDL2, then open the [desktop workbench](docs/workbench.md).
+
+```sh
+sudo apt install libsdl2-2.0-0
+.venv/bin/python -m pip install -r requirements-rl.txt
+.venv/bin/python -m workbench desktop examples/workbench/mixed.json
+```
+
+![Design and inspect the mixed-tip spider](docs/review/workbench/design.png)
+
+For a reproducible headless check in a fresh directory, run
+
+```sh
+timeout 200s .venv/bin/python -m workbench smoke --out runs/check
+```
+
+This runs 128 total PPO control steps, including interruption and resume.
+It evaluates three configurations, compares a matched wattage pair and
+re-simulates five recorded rounds. The exercise checks the software.
+The smoke policies missed the requested skill targets. See the
+[walkthrough, results, controls and owner training recipes](docs/workbench.md).
+
+The original five-leg, 15-axis model remains available below. Its mechanical
+review is approved. Its CAD and legacy demos use their original assumptions.
 
 ## Ubuntu setup
 
@@ -21,7 +51,7 @@ For headless CPU training, evaluation and interactive policy playback see
 [Training and replay](docs/training.md). Install the extra dependencies there
 before running the learning tests.
 
-## Wall jumps
+## Legacy wall jumps
 
 For the biggest jumps, run `.venv/bin/python arena.py --profile boost`.
 Click the window and press **1** for the 97.5 cm running jump, **4** for
@@ -45,7 +75,7 @@ The arena defaults to experimental 10 N·m, 24 rad/s actuators on the same
 2 kg robot. The walking and standing jump commands below retain the
 original 2.5 N·m, 6 rad/s settings.
 
-## Walk and jump
+## Legacy walk and jump
 
 After installing `requirements-rl.txt`, run the bundled controller locally
 
