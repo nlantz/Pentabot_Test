@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "name": "Mixed • articulated spike",
+  "robot": {
+    "overrides": {
+      "L1": {
+        "stations": [
+          {
+            "id": "upper",
+            "length": 150,
+            "radius": 7.5,
+            "mass": 0.1,
+            "axes": [
+              {
+                "id": "yaw",
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "range": [
+                  -90,
+                  90
+                ],
+                "neutral": 0,
+                "actuator": "stock"
+              },
+              {
+                "id": "pitch",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "range": [
+                  -120,
+                  120
+                ],
+                "neutral": -25,
+                "actuator": "stock"
+              }
+            ]
+          },
+          {
+            "id": "lower",
+            "length": 150,
+            "radius": 7.5,
+            "mass": 0.1,
+            "axes": [
+              {
+                "id": "knee",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "range": [
+                  -120,
+                  120
+                ],
+                "neutral": 90,
+                "actuator": "stock"
+              }
+            ]
+          },
+          {
+            "id": "wrist",
+            "length": 45,
+            "radius": 6,
+            "mass": 0.03,
+            "axes": [
+              {
+                "id": "curl",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "range": [
+                  -100,
+                  100
+                ],
+                "neutral": -60,
+                "actuator": "stock"
+              }
+            ]
+          }
+        ],
+        "tip": {
+          "type": "spike",
+          "reach": 48,
+          "mass": 0.014,
+          "radius": 5,
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "sensing": {
+    "channels": [
+      {
+        "id": "encoders",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0
+      },
+      {
+        "id": "switches",
+        "hz": 1000,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0
+      },
+      {
+        "id": "imu",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0
+      },
+      {
+        "id": "perfect",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0
+      }
+    ]
+  }
+}
