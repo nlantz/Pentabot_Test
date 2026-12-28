@@ -113,12 +113,15 @@ def drive_opponent(w):
         desired = np.arctan2(*(d.xpos[1, :2] - d.body("opponent").xpos[:2])[::-1])
     elif o["behavior"] == "patrol":
         desired += np.pi * (int(d.time / 1.5) % 2)
-    delta = desired - angle
-    velocity = o["speed"] * np.array([np.cos(angle), np.sin(angle)])
+    # The paddle is mounted on local -X. Wrap the yaw error so the
+    # chassis also turns when its initial bearing is exactly opposite.
+    delta = (desired - angle) % (2 * np.pi) - np.pi
+    velocity = -o["speed"] * np.array([np.cos(angle), np.sin(angle)])
     if o["behavior"] == "idle":
         velocity *= 0
+        delta = 0
     d.qfrc_applied[-4:-2] = np.clip(18 * (velocity - d.qvel[-4:-2]), -9, 9)
-    d.qfrc_applied[-2] = np.clip(0.4 * np.sin(delta) - 0.09 * d.qvel[-2], -0.4, 0.4)
+    d.qfrc_applied[-2] = np.clip(0.4 * delta - 0.09 * d.qvel[-2], -0.4, 0.4)
     d.qfrc_applied[-1] = np.clip(0.1 * (o["spin"] - d.qvel[-1]), -0.5, 0.5)
 
 

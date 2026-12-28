@@ -13,9 +13,11 @@ def evidence(run):
         return json.loads((path / name).read_text())
 
     m = read("experiment.json")
+    evaluated = read("final/experiment.json") if (path / "final/experiment.json").exists() else m
     report = next((read(p) for p in ("report.json", "final/report.json") if (path / p).exists()), None)
     return dict(
         experiment=m,
+        evaluated=evaluated,
         report=report,
         progress=read("curve.json") if (path / "curve.json").exists() else [],
         result=read("result.json") if (path / "result.json").exists() else None,
@@ -25,7 +27,7 @@ def evidence(run):
 
 def comparison(left, right):
     a, b = evidence(left), evidence(right)
-    x, y = a["experiment"], b["experiment"]
+    x, y = a["evaluated"], b["evaluated"]
     changes = compare(x["resolved"], y["resolved"])
 
     def conditions(r):
@@ -39,6 +41,8 @@ def comparison(left, right):
     matched = bool(
         conditions(a)
         and conditions(a) == conditions(b)
+        and x["model"] == y["model"]
+        and a["report"]["split"] == b["report"]["split"]
         and all(x["ids"][key] == y["ids"][key] for key in ("arena", "targets", "control", "evaluation"))
     )
     return dict(

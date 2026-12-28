@@ -38,8 +38,8 @@ def smoke(out):
             path = out / key
             save(out / (key + ".json"), s)
             prior = None
-            if key == "reference":
-                prior = out / "interrupted"
+            if key != "mixed":
+                prior = out / ("interrupted" if key == "reference" else "limited-interrupted")
                 a = train(s, prior, override=True, interrupt_after=8)
                 check(a["stop"] == "cancelled", "interrupt")
             result = train(s, path, override=True, resume=prior)
