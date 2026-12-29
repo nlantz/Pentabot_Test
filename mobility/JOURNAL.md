@@ -274,3 +274,63 @@ python -m mobility.refine curve2 --kind curve --workers 2 --trials 14 --populati
 python -m mobility.liftoff hop7 --workers 2 --trials 14 --population 30 --generations 35 --patience 8
 python -m mobility.middle mid1 --workers 2 --population 32 --trials 12 --generations 40 --patience 8
 ```
+
+## E12 · Simultaneous loss of support
+
+Training checks used 1.4 s at constant speed across eight bearings. Puppet7 at
+.30 m/s never lost ground contact. At .50 m/s it lost 53 ms on average, with
+.05 mm peak clearance. At 1.0 m/s it lost 330 ms, with 1.27 mm peak clearance.
+Supported lost 254 ms at full speed, with 110 ms in gaps below .1 mm. Even
+these short losses break continuous tracking. Test staggered support and a
+distinct fifth-leg phase (stagger1). Include every gap.
+
+Supported on the human recording averaged .840 m/s, .060 lateral, 20.61°/s yaw,
+8.14° maximum tilt and 18.43 W. The long left input ended with 2.1° drift and
+no wall ticks. The final reverse rotated −29.8° and contacted a wall on 16 of
+110 ticks. All commands remain in the averages. The 2-seed validation screen
+passed 36/54 categories twice. Uninterrupted run tracking averaged just 91 ms
+even at a mean of .973 m/s. High speed and reliable control differ substantially.
+
+## E13 · Separate first departure from later motion
+
+The controller with approach1 produced enough airtime on 37 of 60 randomized
+wall inputs. It executed a push on 12, with only 5 sufficient work measurements
+during the first flight. On 36 jump commands during longer driving sessions,
+25 first flights reached 60 ms. The longest departure would have yielded 36.
+The first departure remains the one scored. Full-speed takeoffs lost contact
+a median of 8 ms after the button and the later push averaged 5.2 mm rise. Test
+a switch- and velocity-conditioned transition instead of a fixed interception
+of the moving pose (approach2).
+
+Attempting to roll more gently onto the feet when inverted (flip3) led to
+0/16 inverted jump successes. A first 1 ms departure occurred in 80/80 training
+probes. A later 192 ms flight averaged 28.3 mm gain. Reject the change. Also
+reject the decoupled yaw sweep (hop7). It missed the 10 mm rise requirement in
+most trials and passed 0/16 directional and 1/16 landing-drive live trials.
+Test a sequence of joint increments around hop6 with additional emphasis on
+worst-case rise (hop8). Hop6 cleared the flight subtest on 77/80 directional
+and 70/80 landing-drive training inputs. Tests retain the actual landing gate.
+
+## E14 · Command changes
+
+Walk2 ended on a plateau after 16 generations. Curve2 stopped after 10. In a
+paired 36-trial training comparison, sustained movement on the reversal's
+second leg improved from 34 to 36 and the direction change went from 35 to
+36. An arc starting from idle improved from 32 to 35 overall. Turn-to-arc
+improved from 33 to 34. Arc-to-turn had 33 acceptable incoming arcs versus
+32 previously. Recheck all movements in the live benchmark (puppet8).
+The offscreen pilot test exercised speed presets, two decreases, one increase
+and a held jump. It caught a wrong scene property in the HUD, fixed before
+the successful retest. A fresh inverted start retained its orientation while
+settling. UI feedback is observational and does not change the controller.
+
+```sh
+python -m mobility.loading puppet7 supported
+python -m mobility.sequence puppet7 supported --count 60 --cases wall running inverted_jump --workers 2
+python -m mobility.sequence puppet7 --count 18 --cases session --workers 2
+python -m mobility.pivot flip3 --workers 2 --population 32 --generations 38 --trials 12 --patience 9
+python -m mobility.overlap stagger1 --workers 2 --population 36 --trials 10 --generations 45 --patience 9
+python -m mobility.planting approach2 --workers 2 --population 28 --trials 15 --generations 36 --patience 9
+python -m mobility.pulse hop8 --workers 3 --trials 20 --population 30 --generations 44 --patience 9
+python -m mobility.check puppet8 --count 36 --workers 2 --cases arc reverse change stop turn_arc arc_turn idle_arc arc_straight inverted
+```

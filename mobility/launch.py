@@ -21,6 +21,10 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
+            if "pivot" in driver.params:
+                from .pivot import extend
+
+                return extend(driver, q, age)
             if "stroke" in driver.params:
                 from .backstroke import stroke
 
@@ -30,8 +34,16 @@ def thrust(driver):
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "planting" in driver.params and np.linalg.norm(g.velocity) > 0.1:
+        from .planting import plant_feet
+
+        return plant_feet(driver, age, sign)
     if "transfer" in driver.params and np.linalg.norm(g.velocity) > 0.1:
         return moving(driver, age, sign)
+    if size and "pulse" in driver.params:
+        from .pulse import profile
+
+        return profile(driver, age, sign, v)
     if size and "liftoff" in driver.params:
         from .liftoff import planted
 

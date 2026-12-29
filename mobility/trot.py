@@ -15,6 +15,11 @@ def paired(g, p, v, omega, phase, strength):
     g.spare = near
     order = (np.arange(5) - near) % 5
     timing = (phase + 0.5 * (order % 2) + p["split"] * (order >= 3)) % 1.0
+    if "bridge" in p:
+        # Put a separate load phase on the fore/aft leg. Shift the two
+        # pairs in opposite directions so alternate landings overlap.
+        timing[near] = (phase + p["bridge"]) % 1.0
+        timing = (timing + p["diagonal"] * (order == 3) - p["diagonal"] * (order == 4)) % 1.0
     duty = p["duty"]
     swing = np.clip((timing - duty) / (1 - duty), 0.0, 1.0)
     along = (duty * 0.5 - timing + swing) / p["freq"]
@@ -42,4 +47,12 @@ def paired(g, p, v, omega, phase, strength):
             - p["extra_lift"]
             * np.sin(np.pi * min(1.0, ((timing[near] - p["extra_phase"]) % 1) / 0.44)) ** 2
         )
+    if "bridge" in p:
+        down[near] = p["height"] - p["tuck"] - p["extra_lift"] * lift[near]
+        down += p["preload"] * np.sin(2 * np.pi * timing)
+        down += p["bias_z"] * fore
+        # Shorten the part of the sweep that would demand excessive
+        # knee rate for a nearly radial command.
+        radial = np.sum(delta * normal, axis=1)
+        delta -= p["relax"] * radial[:, None] * normal
     return neutral + delta, down

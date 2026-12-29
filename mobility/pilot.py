@@ -26,14 +26,20 @@ def settings(name):
 class PilotRound(Round):
     def reset(self, seed=None):
         super().reset(seed)
+        if self.inverted_spawn:
+            # Starting orientation only. The driver's reset button begins
+            # a fresh episode with the same initial condition.
+            self.world.reset(seed=self.seed, orientation=(0.0, 1.0, 0.0, 0.0))
+            self.initial = self.world.data.qpos.tolist()
         self.driver = Puppet(self.world, self.params)
 
 
-def game(spec, candidate, scene="empty", seed=42):
+def game(spec, candidate, scene="empty", seed=42, *, inverted=False):
     config = settings(candidate)
     keys = ["drive", "launch", "wall", "brace", "climb"]
     result = PilotRound.__new__(PilotRound)
     result.params = config
+    result.inverted_spawn = inverted
     PilotRound.__init__(
         result,
         spec,
@@ -132,6 +138,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("name", nargs="?", default="best")
     p.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
+    p.add_argument(
+        "--inverted", action="store_true", help="Spawn upside down at the start of each new drive"
+    )
     p.add_argument("--replay", type=Path)
     args = p.parse_args()
     if args.replay:
@@ -143,7 +152,7 @@ def main():
     from time import time_ns
 
     window(
-        game(load(ROOT / "robot.json"), args.name, args.scene),
+        game(load(ROOT / "robot.json"), args.name, args.scene, inverted=args.inverted),
         out=Path("runs") / f"mobility-{time_ns()}.json",
     )
 

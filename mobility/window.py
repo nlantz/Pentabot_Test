@@ -1,6 +1,7 @@
 """Optional keyboard speeds for the existing Qt pilot. Gamepad input stays analog."""
 
 from dataclasses import replace
+from math import degrees, hypot
 from PySide6.QtWidgets import QApplication
 from workbench.devices import Device
 from workbench.pilot import Pilot
@@ -22,7 +23,11 @@ class SpiderWindow(Pilot):
 
     def keyPressEvent(self, event):
         speeds = {"1": 0.12, "2": 0.30, "3": 1.0}
-        if event.text() in speeds:
+        if event.text() in ("+", "=", "-"):
+            delta = -0.05 if event.text() == "-" else 0.05
+            self.keyboard.factor = round(min(1.0, max(0.05, self.keyboard.factor + delta)), 2)
+            self.dirty = True
+        elif event.text() in speeds:
             self.keyboard.factor = speeds[event.text()]
             self.dirty = True
         else:
@@ -33,10 +38,35 @@ class SpiderWindow(Pilot):
         if self.replay or self.game.ended:
             return
         speed = getattr(self.keyboard, "factor", 1.0)
-        self.hints.setText(
-            f"WASD   ·   Keyboard speed {speed:.2f} m/s   ·   1 crawl   2 walk   3 run   ·   Q/E turn\n"
-            "J jump or wall push   ·   Hold B to brace or C to climb   ·   X cancel   ·   Space pause   ·   R reset   ·   V replay"
+        d = self.game.driver
+        values = self.game.world.sensors.inspect()
+        pressed = " ".join(str(i + 1) if x else "·" for i, x in enumerate(values["switches"]["value"]))
+        gyro = values["imu"]["value"][5]
+        status = "PAUSED" if self.frozen else "LIVE"
+        frame = self.game.frames[-1] if self.game.frames else {}
+        move = frame["cmd"]["move"] if frame else (0.0, 0.0)
+        turn = frame["cmd"]["yaw"] if frame else 0.0
+        msg = frame.get("reason", "")
+        if not msg and d.active == "flight":
+            msg = (
+                "Coasting"
+                if getattr(d, "touched", False)
+                else "Reach   ·   Press jump again for a wall push"
+            )
+        self.hud.setText(
+            f"{status}   {self.game.time:.1f} s    ·    {self.game.world.scene}    ·    {d.active.upper()}    {msg}\n"
+            f"Requested {hypot(*move):.2f} m/s    ·    Turn {degrees(turn):+.0f}°/s    ·    Gyro {degrees(gyro):+.0f}°/s    ·    Tip contact   {pressed}"
         )
+        pad = self.reader.pad
+        if pad:
+            self.hints.setText(
+                f"{pad.name}    ·    Analog movement    ·    Jump twice for a wall push\n{pad.hints()}"
+            )
+        else:
+            self.hints.setText(
+                f"WASD   ·   Keyboard {speed:.2f} m/s   ·   1 crawl   2 walk   3 run   +/− adjust   ·   Q/E turn\n"
+                "J jump or wall push   ·   Hold B to brace or C to climb   ·   X cancel   ·   Space pause   ·   R reset   ·   V replay"
+            )
 
 
 def window(game, out):

@@ -117,6 +117,10 @@ def reach(d):
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
         target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "pivot" in d.params and sign < 0:
+            k = np.asarray(d.samples["encoders"]["value"][2:15:3])
+            cap = -d.params["pivot"]["catch"] - 0.5 * (k - 0.12)
+            target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
         if "stroke" in d.params and sign < 0:
             k = np.asarray(d.samples["encoders"]["value"][2:15:3])
             cap = -d.params["stroke"]["brake"] - 0.5 * (k - 0.12)

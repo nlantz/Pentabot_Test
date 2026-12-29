@@ -35,6 +35,10 @@ class Stride:
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
             if np.mean(q[:, 2]) > p.get("roll_release", -0.97):
+                if "pivot" in p:
+                    from .pivot import turn_over
+
+                    return turn_over(self, q, p["pivot"])
                 k = q[:, 2] - 0.12
                 hip = np.maximum(-0.46, -np.arcsin(0.31 / np.cos(k * 0.5)) - k * 0.5)
                 return np.stack((k * 0.0, hip, k - p.get("roll_speed", 0)), axis=1).ravel()

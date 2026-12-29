@@ -1,8 +1,6 @@
 """Paired re-drive of recorded human commands. No pose playback or state resets."""
 
 import argparse
-from collections import Counter
-from dataclasses import asdict
 import json
 from pathlib import Path
 import numpy as np
@@ -22,10 +20,12 @@ def measure(name, record):
     start = 0
     heading = []
     xy = []
+    wall = []
     for index, frame in enumerate(record["frames"]):
         cmd = Command(**frame["cmd"])
         g.tick(cmd)
         w = g.world
+        wall.append(any("wall" in e["roles"] and e["phase"] != "end" for e in w.events))
         data = w.data
         R = data.xmat[1].reshape(3, 3)
         heading.append(float(np.arctan2(R[1, 0], R[0, 0])))
@@ -54,6 +54,9 @@ def measure(name, record):
                     dict(
                         move=cmd["move"],
                         ticks=i - start,
+                        wall_ticks=sum(wall[start:i]),
+                        start_xy=path[start].tolist(),
+                        end_xy=path[i - 1].tolist(),
                         delta_deg=np.degrees(h[i - 1] - h[start]),
                         xy=(path[i - 1] - path[start]).tolist(),
                     )
@@ -62,6 +65,7 @@ def measure(name, record):
     return dict(
         name=name,
         ticks=len(heading),
+        wall_ticks=sum(wall),
         speed=avg[0],
         lateral=avg[1],
         yaw_deg_s=np.degrees(avg[2]),
@@ -82,6 +86,7 @@ if __name__ == "__main__":
     cli.add_argument("--trace", default="runs/round-1798580871910163413.json")
     args = cli.parse_args()
     record = json.loads(Path(args.trace).read_text())
+    Path("runs/mobility/human").mkdir(exist_ok=True, parents=True)
     for name in args.names:
         data = measure(name, record)
         save(Path("runs/mobility/human") / (name + ".json"), data)

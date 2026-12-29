@@ -87,3 +87,31 @@ def test_contact_requires_explicit_second_edge():
     assert d.active == "wall"
     d.request(Command(0.24, cancel=True), g.world.sensors)
     assert d.active == "drive"
+
+
+def test_inverted_spawn_is_a_fresh_drive_and_stays_inverted():
+    g = game(SPEC, "supported", inverted=True)
+    initial = g.initial.copy()
+    for i in range(43):
+        g.tick(Command(i * 0.02))
+    assert g.world.sensors.inspect()["imu"]["value"][2] > 0.9
+    assert g.time > 0.8
+    assert len(g.frames) == 43
+    g.reset()
+    assert g.initial == initial and g.time == 0 and not g.frames
+
+
+def test_keyboard_speeds_leave_direction_turn_and_edges_intact():
+    from mobility.window import SpeedKeys
+
+    keys = SpeedKeys()
+    keys.factor = 0.45
+    for k in ("W", "A", "Q", "J"):
+        keys.button(k, True)
+    request = keys.read(0.0)
+    np.testing.assert_allclose(request.move, [0.45 / np.sqrt(2)] * 2)
+    assert request.yaw == 1.0 and request.jump
+    assert not keys.read(0.02).jump
+    keys.button("J", False)
+    keys.button("J", True)
+    assert keys.read(0.04).jump
