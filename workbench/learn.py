@@ -6,8 +6,8 @@ import numpy as np
 
 from .driver import Controller, advance, observation_size
 from .evaluate import predict
-from .metrics import Meter, drive_terms, holding, loaded_faces, longest, verdict
-from .scenario import scenario, PRACTICE
+from .metrics import Meter, drive_terms, gait_terms, holding, loaded_faces, longest, verdict
+from .scenario import scenario, PRACTICE, DRIVE_SCALES
 from .world import World
 
 
@@ -27,6 +27,7 @@ def rewards(s, skill, rows, w, driver):
         impact=0.0,
     )
     if skill == "drive":
+        score.update(gait_terms(rows, g["drive"]))
         score["progress"] = 2.0 * progress
         score["tracking"] = -error
         score["stability"] -= 0.15 * sum(not q.floor for q in rows) / len(rows)
@@ -127,7 +128,10 @@ class SkillEnv(gym.Env):
             self.plan_seed = int(self.np_random.integers(100000, 2**31 - 1))
             self.plan_local = local
         local = self.plan_local
-        self.plan = scenario(self.s, self.skill, variant, self.plan_seed, local=local, training=True)
+        scale = DRIVE_SCALES[self.stage] if self.skill == "drive" else 1.0
+        self.plan = scenario(
+            self.s, self.skill, variant, self.plan_seed, local=local, training=True, drive_scale=scale
+        )
         self.episode += 1
         w = self.world = self.plan.start(self.s)
         self.driver = Controller(w, set(self.models) | {self.skill})
@@ -165,5 +169,5 @@ class SkillEnv(gym.Env):
         self.obs = self.driver.request(cmd, self.world.sensors)
         return self.obs
 
-    def widen(self):
-        self.stage = 1
+    def widen(self, stage=1):
+        self.stage = max(stage, self.stage)

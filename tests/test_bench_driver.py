@@ -35,8 +35,8 @@ def test_flight_and_attack():
     d = Controller(w, w.spec["skills"])
     d.request(Command(0.0, move=(0.3, 0.4), jump=True, attack=True, aim=(1, 0)), w.sensors)
     assert d.striking and d.active == "launch"
-    a = d.apply({"attack": np.ones(16), "launch": np.zeros(16)})
-    assert a[0] > 0 and not a[4:].any()
+    a = d.apply({"attack": np.ones(len(w.axes)), "launch": np.zeros(len(w.axes))})
+    assert (a[:3] > 0).all() and not a[3:].any()
     d.request(Command(0.02, jump=True), w.sensors)
     assert "early" in d.reason
     d.request(Command(0.26), w.sensors)

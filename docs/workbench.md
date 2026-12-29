@@ -15,7 +15,7 @@ root, start with one command.
 .venv/bin/python -m workbench desktop examples/workbench/mixed.json
 ```
 
-1. **Design.** Save a duplicate. Edit one tip with the leg selector and Apply to leg,
+1. **Design.** Save a duplicate. Choose a leg and tip material, click Apply to leg,
    change watts and choose a sensor suite. Set the height unit to ft and enter 1
    for a 0.3048 m obstacle. Run speed is in m/s. The JSON pane exposes every
    field, including ordered axes, leg overrides, profiles, materials, goals,
@@ -159,9 +159,10 @@ latency is labelled in ms, and angular velocity is rad/s.
   and interfering neutral poses can fail validation. MuJoCo infers inertia
   from full capsules, the sphere and any additional tip/motor masses.
 - The reference matches the original 2 kg geometry and 120° physical knee
-  stops. Rubber at zero reach uses the terminal portion of the link.
-  The mixed example adds a wrist and extended weapon tip on L1. Spikes are
-  blunt contact capsules. They cannot stick to a surface or cause damage.
+  stops. The mixed example uses the same five legs with spike material on
+  L1 and rubber on L2 through L5. Both materials cover the end of the lower
+  link at zero reach. Changing the tip material preserves the leg geometry,
+  joint count and mass. The material sets friction and contact scoring.
 - A saved manifest contains resolved inputs, model version, source commit,
   source digest and fingerprints. Action IDs, profile assignments, limits,
   ordered sensors, scales and command convention define the interface.
@@ -242,25 +243,35 @@ reward, scenario tag, target transform or future rollout in the driver.
 
 ### Policy version and practice
 
-Start a fresh **Train** run for `spider-2`. Existing experiment JSON files
-still load. The action meanings and observation sizes changed, so earlier
-`spider-1` checkpoints cannot resume or transfer to this controller.
+Start a fresh **Train** run for `spider-3`. Existing experiment JSON files
+still load. Earlier checkpoints use a different drive controller and cannot
+resume or transfer. Select **best** under Train before piloting to use the
+best validated weights.
 
-Drive outputs adjust each joint by up to 0.40 rad around a bounded reference.
+One shared network processes each leg's own joint and contact samples,
+command history and local direction of travel. It combines these features
+with their mean across legs and the selected body sensors. A shared output
+layer adjusts each joint by up to 0.24 rad around a bounded reference.
 The controller smooths the targets and enforces the configured slew and joint
-limits. If enabled, the IMU lets the reference reflect planar bends during
-inversion. With valid switches or force samples, each loaded foot opposes the
-requested motion. A trailing foot approaching its travel limit unloads and
-can return when the sensor reports release. The geometry for this calculation
-comes from the neutral design. There is no fixed leg order. Without contact
+limits. Valid IMU readings damp unrequested yaw and let the reference reflect
+planar bends during inversion. With valid switches or force samples, each
+loaded foot opposes the requested motion. A trailing foot approaching its
+travel limit unloads and can return when the sensor reports release. On
+designs with four or more legs, the controller gives the most extended foot
+priority and keeps nearby legs available for support. It uses the neutral
+foot positions to identify neighbors. There is no fixed leg order. Without contact
 sensing the policy supplies the movement directly. Compare the untrained
 baseline to see how much motion comes from this feedback before learning.
 Launch, wall, brace and climb use slew-limited changes to motor targets. Strike
 adds a residual on the selected limb. During coasting only that limb can be
 powered by a strike.
 
-Drive practice includes sustained requests through the top of the configured
-stick range, braking, reversals and recovery. Other skills mix short local
+Drive practice starts at 35% of the configured stick range. It advances to
+65% and then 100% at 20% and 50% of the available drive budget. Validation
+progress can advance a stage earlier. A new speed applies at the next episode.
+Only practice scales the commands. Validation keeps the full requested speed.
+Practice mixes keyboard directions, continuous stick bearings, braking,
+reversals and recovery. Other skills mix short local
 opportunities with full approaches. Held-out evaluation keeps the complete
 trials and the omitted or mistimed input probes. PPO updates the actor only
 for dispatched actions and, for attack, only for the selected limb. The value
@@ -275,6 +286,13 @@ fixtures, machine and unmeasured behavior.
 - Drive requires continuous floor-supported speed in the requested direction
   with lateral, yaw, tracking and drag limits. Inspect reversal, stop and
   inverted recovery separately. The default is 1 m/s for 0.5 s.
+  The Train log shows mean absolute yaw error, roll/pitch angular speed
+  (wobble) and load-weighted tip slip. Validation also records how evenly
+  the feet share load over time, the penalty for actions above 75% of range,
+  and the mean squared second difference of successive policy commands.
+  The latter measures abrupt changes in commands in control ticks.
+  Forward progress with well-placed, load-bearing feet earns extra credit.
+  These diagnostics help rank checkpoints with equal success rates.
 - The default obstacle is 0.3048 m high and 0.08 m wide. The substep test
   conservatively requires the whole vertical envelope clear while its
   horizontal bounds overlap, with the entire robot inside the obstacle span.

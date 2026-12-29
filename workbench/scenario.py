@@ -17,6 +17,7 @@ CASES = dict(
     attack=["ground", "air", "bad_aim", "absent"],
 )
 PROBES = {"no_press", "late", "bad_aim", "absent"}
+DRIVE_SCALES = (0.35, 0.65, 1.0)
 
 # Keep the evaluation suite balanced. Spend more of the training budget
 # driving, requesting a push, or attempting a strike than observing probes.
@@ -65,7 +66,9 @@ class Scenario:
         return w
 
 
-def scenario(s, skill, variant, seed, *, local=False, training=False, perturb=0.0, opponent=None):
+def scenario(
+    s, skill, variant, seed, *, local=False, training=False, perturb=0.0, opponent=None, drive_scale=1.0
+):
     rng = np.random.default_rng(seed)
     a, e = s["arena"], s["evaluation"]
     count = max(2, round(e["duration"] / PERIOD))
@@ -83,6 +86,11 @@ def scenario(s, skill, variant, seed, *, local=False, training=False, perturb=0.
         # sample almost never reaches the full-speed part of the drive gate.
         if rng.random() < 0.7:
             magnitude = e["magnitude"][1]
+        magnitude *= drive_scale
+        # Rehearse the four keyboard directions alongside continuous stick bearings.
+        if rng.random() < 0.35:
+            angle = rng.integers(4) * np.pi / 2
+            yaw = 0.0
         if local:
             if variant != "recovery":
                 inverted = False

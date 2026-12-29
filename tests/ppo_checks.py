@@ -198,3 +198,66 @@ def test_interrupted_validation_does_not_replace_prior_best(tmp_path):
     train(s, more, resume=path, override=True)
     assert read(checkpoint(more) / "checkpoint.json")["steps"] == 12
     assert read(checkpoint(more, "best") / "checkpoint.json")["steps"] in (4, 12)
+
+
+def test_shared_actor_exchanges_legs_and_trains_one_decoder():
+    import torch
+    from workbench.learn import SkillEnv
+    from workbench.train import new_policy
+    from workbench.leg_policy import SharedLegActor
+
+    s = tiny("mixed")
+    env = SkillEnv(s, "drive")
+    model = new_policy(s, env, "drive")
+    actor = model.policy.action_net
+    assert isinstance(actor, SharedLegActor)
+    # With a neutral stick all legs have identical intent. Moving only one
+    # leg's history must permute the corresponding outputs.
+    obs = torch.zeros((2, *env.observation_space.shape))
+    obs[0, -15] = obs[1, -12] = 0.6
+    result = actor(obs).reshape(2, 5, 3)
+    torch.testing.assert_close(result[0], result[1, [1, 0, 2, 3, 4]])
+    assert not torch.equal(result[0, 0], result[0, 1])
+    before = actor.decoder[-2].weight.detach().clone()
+    model.learn(8)
+    assert not torch.equal(before, actor.decoder[-2].weight)
+
+
+def test_leg_actor_handles_unequal_widths_and_reordered_channels():
+    from copy import deepcopy
+    from workbench.learn import SkillEnv
+    from workbench.train import new_policy
+    from workbench.sensors import preset
+
+    s = tiny("mixed")
+    stations = deepcopy(s["robot"]["leg"]["stations"])
+    knee = stations[-1]["axes"][0]
+    stations[-1]["axes"].append(dict(knee, id="roll", axis=[1, 0, 0], neutral=0))
+    s["robot"]["overrides"]["L2"] = {"stations": stations}
+    s["sensing"]["channels"] = preset("instrumented")[::-1]
+    env = SkillEnv(resolve(s), "drive")
+    model = new_policy(s, env, "drive")
+    obs, _ = env.reset(seed=23)
+    action, _ = model.predict(obs, deterministic=True)
+    assert action.shape == (16,) and np.isfinite(action).all()
+    assert model.policy.action_net.mask.sum(1).tolist() == [3, 4, 3, 3, 3]
+    env.step(action)
+
+
+def test_drive_practice_ramps_speed_without_changing_validation():
+    from workbench.learn import SkillEnv
+    from workbench.train import drive_stage
+    from workbench.scenario import DRIVE_SCALES
+
+    s = tiny()
+    env = SkillEnv(s, "drive")
+    for fraction, expected in ((0, 0), (0.25, 1), (0.55, 2)):
+        stage = drive_stage(fraction)
+        assert stage == expected
+        env.widen(stage)
+        env.reset(seed=13)
+        assert 0 < np.linalg.norm(env.plan.commands[0].move) <= DRIVE_SCALES[stage] + 1e-8
+        check = scenario(s, "drive", "run", env.plan.seed)
+        assert np.linalg.norm(check.commands[0].move) == pytest.approx(1)
+    assert drive_stage(0.1, 0.15) == 1
+    assert s["targets"]["drive"]["speed"] == 100

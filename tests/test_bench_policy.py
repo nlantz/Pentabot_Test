@@ -96,3 +96,69 @@ def test_legacy_action_semantics_rejected_even_with_same_joint_count():
     legacy = dict(current, model="spider-1", ids=dict(current["ids"], interface="spider-1"))
     with pytest.raises(ValueError, match="incompatible.*fresh"):
         require_layout(legacy, current)
+
+
+def test_drive_rank_prefers_coordinated_movement_at_same_speed():
+    s = load()
+
+    def quality(**changes):
+        values = dict(floor=True, forward=0.25, requested=1, placement=1, participation=1)
+        values.update(changes)
+        rows = [Sample(i * 0.02, **values) for i in range(40)]
+        result = verdict(s, "drive", rows)
+        assert not result["passed"]
+        return result["quality"]
+
+    straight = quality()
+    for field in ("yaw_error", "slip", "wobble", "saturation", "jerk"):
+        assert quality(**{field: 0.5}) < straight
+    assert quality(placement=0.1) < straight
+    assert quality(participation=0.3) < straight
+    assert quality(forward=0, placement=0) == quality(forward=0, placement=1)
+
+
+def test_command_penalties_measure_changes_across_control_ticks():
+    from workbench.metrics import Meter
+
+    w = World(load())
+    d = Controller(w, {"drive"})
+    meter = Meter(w)
+    for i, value in enumerate((0, 1, -1, -1, -1)):
+        cmd = Command(i * 0.02)
+        d.request(cmd, w.sensors)
+        meter.start(cmd, d)
+        advance(w, d, {"drive": np.full(len(w.axes), value)}, meter.sample)
+    rows = meter.rows[:: w.steps]
+    assert rows[0].saturation == rows[0].jerk == 0
+    assert rows[2].jerk > rows[1].jerk > rows[-1].jerk
+    assert rows[-1].saturation == 1
+    assert 0 < meter.rows[-1].participation <= 1
+
+
+def test_simultaneous_relief_preserves_support_on_each_side():
+    w = World(load("examples/workbench/mixed.json"))
+    drive = Controller(w, {"drive"}).drive
+    # Two adjacent trailing feet, L4 stretched more than L3.
+    drive.offset[2:4, 0] = [-0.075, -0.095]
+    velocity = np.tile([1.0, 0.0], (5, 1))
+    drive.support(np.ones(5, bool), velocity)
+    assert drive.unload.tolist() == [False, False, False, True, False]
+    drive.offset[3, 0] = 0.03
+    drive.support(np.ones(5, bool), velocity)
+    assert drive.unload[2] and not drive.unload[3]
+
+
+def test_drive_gyro_feedback_respects_command_and_validity():
+    w = World(load())
+
+    def target(yaw, measured, valid):
+        drive = Controller(w, {"drive"}).drive
+        samples = {
+            "imu": dict(valid=valid, value=[0, 0, -1, 0, 0, measured]),
+            "switches": dict(valid=True, value=[1] * len(w.tips)),
+        }
+        return drive.target(np.array([0.5, 0.0]), yaw, samples, np.zeros(len(w.axes)))
+
+    np.testing.assert_allclose(target(1, 1, True), target(1, 0, False))
+    np.testing.assert_allclose(target(0, 1, False), target(0, 0, True))
+    assert not np.allclose(target(0, 1, True), target(0, 0, True))

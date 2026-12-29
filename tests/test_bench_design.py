@@ -5,7 +5,7 @@ from workbench.world import World
 from physics import Robot
 
 
-@pytest.mark.parametrize("name,n", [("reference", 15), ("quad", 8), ("mixed", 16)])
+@pytest.mark.parametrize("name,n", [("reference", 15), ("quad", 8), ("mixed", 15)])
 def test_round_trip(tmp_path, name, n):
     spec = load(f"examples/workbench/{name}.json")
     save(tmp_path / "export.json", spec)
@@ -16,6 +16,35 @@ def test_round_trip(tmp_path, name, n):
     assert np.all(w.model.body_inertia[1:] > 0)
     w.step()
     assert w.data.time == pytest.approx(0.02)
+    assert np.isfinite(w.data.qvel).all()
+
+
+def test_mixed_tips_only_change_material():
+    reference = World(load())
+    mixed = World(load("examples/workbench/mixed.json"))
+    assert mixed.axes == reference.axes
+    for field in ("body_mass", "body_inertia", "geom_pos", "geom_size", "geom_quat", "site_pos"):
+        np.testing.assert_allclose(getattr(mixed.model, field), getattr(reference.model, field))
+    np.testing.assert_allclose(mixed.feet, reference.feet)
+    for i in range(1, 6):
+        tip = f"L{i}.tip"
+        material = "spike" if i == 1 else "rubber"
+        assert mixed.parts[tip] == ("player", material, material)
+        friction = mixed.model.pair(tip + "-floor").friction[0]
+        assert friction == mixed.spec["arena"]["pairs"][material]["floor"]
+
+
+def test_explicit_extra_axis_is_independent_of_material():
+    from copy import deepcopy
+
+    spec = load()
+    stations = deepcopy(spec["robot"]["leg"]["stations"])
+    knee = stations[-1]["axes"][0]
+    stations[-1]["axes"].append(dict(knee, id="roll", axis=[1, 0, 0], neutral=0))
+    spec["robot"]["overrides"]["L3"] = dict(stations=stations)
+    w = World(resolve(spec))
+    assert w.model.nu == 16 and "L3.roll" in w.axes
+    w.step()
     assert np.isfinite(w.data.qvel).all()
 
 

@@ -1,0 +1,1129 @@
+{
+  "model": "spider-3",
+  "resolved": {
+    "version": 1,
+    "name": "Mixed • spike material on L1",
+    "units": "mm, deg, kg for robot; SI otherwise",
+    "robot": {
+      "count": 5,
+      "radius": 50,
+      "mass": 1,
+      "offset": 7.5,
+      "includes_motors": true,
+      "leg": {
+        "stations": [
+          {
+            "id": "upper",
+            "length": 150,
+            "radius": 7.5,
+            "mass": 0.1,
+            "axes": [
+              {
+                "id": "yaw",
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "range": [
+                  -90,
+                  90
+                ],
+                "neutral": 0,
+                "actuator": "stock"
+              },
+              {
+                "id": "pitch",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "range": [
+                  -120,
+                  120
+                ],
+                "neutral": -25,
+                "actuator": "stock"
+              }
+            ]
+          },
+          {
+            "id": "lower",
+            "length": 150,
+            "radius": 7.5,
+            "mass": 0.1,
+            "axes": [
+              {
+                "id": "knee",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "range": [
+                  -120,
+                  120
+                ],
+                "neutral": 90,
+                "actuator": "stock"
+              }
+            ]
+          }
+        ],
+        "tip": {
+          "type": "rubber",
+          "reach": 0,
+          "radius": 7.5,
+          "mass": 0,
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "overrides": {
+        "L1": {
+          "tip": {
+            "type": "spike"
+          }
+        },
+        "L2": {
+          "tip": {
+            "type": "rubber"
+          }
+        }
+      }
+    },
+    "power": {
+      "watts": 90,
+      "profiles": {
+        "stock": {
+          "torque": 2.5,
+          "speed": 6,
+          "kp": 35,
+          "kv": 0.65,
+          "armature": 0.001,
+          "damping": 0.025,
+          "mass": 0.024,
+          "efficiency": 0.8,
+          "idle": 0.2,
+          "stall_watts": 6
+        },
+        "agile": {
+          "torque": 5,
+          "speed": 12,
+          "kp": 35,
+          "kv": 0.65,
+          "armature": 0.001,
+          "damping": 0.025,
+          "mass": 0.04,
+          "efficiency": 0.8,
+          "idle": 0.2,
+          "stall_watts": 6
+        }
+      },
+      "overrides": {}
+    },
+    "arena": {
+      "width": 4.88,
+      "depth": 4.88,
+      "height": 1.22,
+      "roof": true,
+      "pairs": {
+        "rubber": {
+          "floor": 0.9,
+          "wall0": 0.55,
+          "wall1": 0.55,
+          "wall2": 0.55,
+          "wall3": 0.55,
+          "roof": 0.55,
+          "obstacle": 0.55,
+          "enemy": 0.55
+        },
+        "spike": {
+          "floor": 0.28,
+          "wall0": 0.28,
+          "wall1": 0.28,
+          "wall2": 0.28,
+          "wall3": 0.28,
+          "roof": 0.28,
+          "obstacle": 0.28,
+          "enemy": 0.28
+        },
+        "frame": {
+          "floor": 0.9,
+          "wall0": 0.55,
+          "wall1": 0.55,
+          "wall2": 0.55,
+          "wall3": 0.55,
+          "roof": 0.55,
+          "obstacle": 0.55,
+          "enemy": 0.55
+        }
+      },
+      "obstacle": {
+        "width": 0.08,
+        "span": 2,
+        "x": 0.5
+      },
+      "opponent": {
+        "speed": 0.55,
+        "spin": 14,
+        "behavior": "approach",
+        "x": 1.3,
+        "y": 0
+      },
+      "round_s": 180
+    },
+    "sensing": {
+      "channels": [
+        {
+          "id": "encoders",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "switches",
+          "hz": 1000,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "imu",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "perfect",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        }
+      ],
+      "rays": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          -1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          0
+        ]
+      ]
+    },
+    "control": {
+      "frame": "body",
+      "dt": 0.001,
+      "slew": 0.12,
+      "launch_s": 0.24,
+      "flight_s": 0.6,
+      "push_s": 0.12,
+      "attack_s": 0.32,
+      "recover_s": 0.16,
+      "impact_ns": 0.03,
+      "jam_n": 1,
+      "jam_s": 0.03,
+      "closing": 0.05
+    },
+    "skills": [
+      "drive"
+    ],
+    "targets": {
+      "drive": {
+        "speed": 1,
+        "duration": 0.5,
+        "lateral": 0.18,
+        "yaw": 0.35,
+        "error": 0.2,
+        "drag_s": 0.06,
+        "recovery_s": 0.8
+      },
+      "launch": {
+        "metric": "obstacle",
+        "height": 1.0,
+        "air_s": 0.06,
+        "lateral": 0.4,
+        "settle_s": 0.16
+      },
+      "wall": {
+        "impulse": 0.2,
+        "work": 0.02,
+        "outgoing": 0.12,
+        "load_s": 0.004
+      },
+      "brace": {
+        "hold_s": 0.24,
+        "slip": 0.3,
+        "force": 2
+      },
+      "climb": {
+        "rise": 0.18
+      },
+      "attack": {
+        "hits": 1,
+        "received": 0
+      }
+    },
+    "training": {
+      "trainer": "PPO",
+      "seed": 42,
+      "workers": 1,
+      "rollout": 256,
+      "epochs": 5,
+      "learning_rate": 0.0003,
+      "budget": 768,
+      "per_skill": 768,
+      "plateau": 21,
+      "validation_interval": 1,
+      "seconds": 150
+    },
+    "evaluation": {
+      "seeds": {
+        "validation": 20000,
+        "final": 40000
+      },
+      "trials": 2,
+      "success": 0.8,
+      "duration": 2.4,
+      "timeout": 180,
+      "timing": [
+        0.2,
+        0.5
+      ],
+      "magnitude": [
+        0.5,
+        1
+      ],
+      "perturb": 0.03,
+      "yaw": 0.4,
+      "adverse": true,
+      "followup": [
+        0.18,
+        0.42
+      ]
+    }
+  },
+  "source": {
+    "commit": "403fc9d535c015dd4f4b7ad8c0e58d3b8176a60f",
+    "source": "4406a7f178ce430819958632d5640cd33fc6070adc0897dfb5732853764ef1a4"
+  },
+  "layout": {
+    "command": [
+      "forward",
+      "left",
+      "yaw",
+      "aim_forward",
+      "aim_left",
+      "jump",
+      "attack",
+      "brace",
+      "climb",
+      "cancel",
+      "jump_forward",
+      "jump_left",
+      "age_jump",
+      "age_attack",
+      "2Hz_sin_movement",
+      "2Hz_sin_forward",
+      "2Hz_sin_left",
+      "2Hz_sin_yaw",
+      "2Hz_cos_movement",
+      "2Hz_cos_forward",
+      "2Hz_cos_left",
+      "2Hz_cos_yaw",
+      "3Hz_sin_movement",
+      "3Hz_sin_forward",
+      "3Hz_sin_left",
+      "3Hz_sin_yaw",
+      "3Hz_cos_movement",
+      "3Hz_cos_forward",
+      "3Hz_cos_left",
+      "3Hz_cos_yaw",
+      "drive",
+      "launch",
+      "wall",
+      "brace",
+      "climb",
+      "attack"
+    ],
+    "previous": [
+      "L1.yaw",
+      "L1.pitch",
+      "L1.knee",
+      "L2.yaw",
+      "L2.pitch",
+      "L2.knee",
+      "L3.yaw",
+      "L3.pitch",
+      "L3.knee",
+      "L4.yaw",
+      "L4.pitch",
+      "L4.knee",
+      "L5.yaw",
+      "L5.pitch",
+      "L5.knee"
+    ],
+    "reference": {
+      "axes": [
+        "L1.yaw",
+        "L1.pitch",
+        "L1.knee",
+        "L2.yaw",
+        "L2.pitch",
+        "L2.knee",
+        "L3.yaw",
+        "L3.pitch",
+        "L3.knee",
+        "L4.yaw",
+        "L4.pitch",
+        "L4.knee",
+        "L5.yaw",
+        "L5.pitch",
+        "L5.knee"
+      ],
+      "scale": "offset from neutral / joint travel"
+    },
+    "strike_axes": [
+      "L1.yaw",
+      "L1.pitch",
+      "L1.knee",
+      "L2.yaw",
+      "L2.pitch",
+      "L2.knee",
+      "L3.yaw",
+      "L3.pitch",
+      "L3.knee",
+      "L4.yaw",
+      "L4.pitch",
+      "L4.knee",
+      "L5.yaw",
+      "L5.pitch",
+      "L5.knee"
+    ],
+    "drive": "shared leg actor with pooled feedback and bounded, slew-limited offsets",
+    "bounds": [
+      -1,
+      1
+    ],
+    "actions": [
+      [
+        "L1.yaw",
+        "stock"
+      ],
+      [
+        "L1.pitch",
+        "stock"
+      ],
+      [
+        "L1.knee",
+        "stock"
+      ],
+      [
+        "L2.yaw",
+        "stock"
+      ],
+      [
+        "L2.pitch",
+        "stock"
+      ],
+      [
+        "L2.knee",
+        "stock"
+      ],
+      [
+        "L3.yaw",
+        "stock"
+      ],
+      [
+        "L3.pitch",
+        "stock"
+      ],
+      [
+        "L3.knee",
+        "stock"
+      ],
+      [
+        "L4.yaw",
+        "stock"
+      ],
+      [
+        "L4.pitch",
+        "stock"
+      ],
+      [
+        "L4.knee",
+        "stock"
+      ],
+      [
+        "L5.yaw",
+        "stock"
+      ],
+      [
+        "L5.pitch",
+        "stock"
+      ],
+      [
+        "L5.knee",
+        "stock"
+      ]
+    ],
+    "limits": [
+      [
+        -1.5707963267948966,
+        1.5707963267948966
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -1.5707963267948966,
+        1.5707963267948966
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -1.5707963267948966,
+        1.5707963267948966
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -1.5707963267948966,
+        1.5707963267948966
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -1.5707963267948966,
+        1.5707963267948966
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ],
+      [
+        -2.0943951023931953,
+        2.0943951023931953
+      ]
+    ],
+    "sensors": {
+      "channels": [
+        {
+          "id": "encoders",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "switches",
+          "hz": 1000,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "imu",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        },
+        {
+          "id": "perfect",
+          "hz": 50,
+          "latency_ms": 0,
+          "noise": 0,
+          "bias": 0,
+          "dropout": 0
+        }
+      ],
+      "rays": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          -1,
+          0,
+          0
+        ],
+        [
+          0,
+          -1,
+          0
+        ]
+      ]
+    },
+    "channels": [
+      {
+        "id": "encoders",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0,
+        "description": "joint position rad then speed rad/s, local axis",
+        "scale": [
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0,
+          20.0
+        ],
+        "metadata": [
+          "age_s",
+          "valid"
+        ]
+      },
+      {
+        "id": "switches",
+        "hz": 1000,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0,
+        "description": "latched tip compression, binary, no identity",
+        "scale": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metadata": [
+          "age_s",
+          "valid"
+        ]
+      },
+      {
+        "id": "imu",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0,
+        "description": "estimated down unit vector and gyro rad/s, body XYZ",
+        "scale": [
+          1.0,
+          1.0,
+          1.0,
+          10.0,
+          10.0,
+          10.0
+        ],
+        "metadata": [
+          "age_s",
+          "valid"
+        ]
+      },
+      {
+        "id": "perfect",
+        "hz": 50,
+        "latency_ms": 0,
+        "noise": 0,
+        "bias": 0,
+        "dropout": 0,
+        "description": "ideal world XYZ m, quaternion wxyz, world velocity m/s, wall gaps +X +Y -X -Y m, opponent present, XYZ m, rotation matrix, linear/angular world velocity, rotor rad/s",
+        "scale": [
+          5.0,
+          5.0,
+          5.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          1.0,
+          5.0,
+          5.0,
+          5.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          20.0
+        ],
+        "metadata": [
+          "age_s",
+          "valid"
+        ]
+      }
+    ],
+    "frame": "body"
+  },
+  "ids": {
+    "version": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+    "name": "aef47c32fa8015c9f4aedd85cbd5f81499f540f7365eba374960001e1023ef2f",
+    "units": "9c67021dc8ef51addea77b74dcf21eb4b5e79ba414f5ea97d901f0b14fd3af17",
+    "robot": "343d26b626c220c6063381a7d1ff678b42e20b1ecc20201dac2a15aa3d156caf",
+    "power": "2d18880509f35bd889826cceb69d3cc0a2682f2643e409e974eeec99016d58bc",
+    "arena": "bafa1f6e62df9d48a822533dbcce670634ae5deb5b836985aa7c232b5f465e38",
+    "sensing": "3532507fa86768af31aa7f4c7bf3a288b345ee629fbf222369f5e18527e6f47d",
+    "control": "c4528610ea5b797b45029fb017c713e73e225ba3262272e06d90292c119796a0",
+    "skills": "59e00de7731e472faa8684d773ad01a30a2108281e85e9b713f2b0dc6adedd0e",
+    "targets": "4b7a751bf352c0b5b7781a5a3215f6a135ecd0aabf25db10ac3b48c85c424a5e",
+    "training": "d03d9456ff3e4d4883557dac495be909fafdf4221ac352e68f20de4a141148a9",
+    "evaluation": "5ff3c7102ad56a2919f8f03fcfb4a0acdc841bf397e74b0336a15ea52be129d6",
+    "interface": "5075aadcd7ac0f1f60e78b49cfac5c4c1937ca50ee321305a323806e615c1f41",
+    "physics": "37c4b217ee63d6971445a6eb332038e00fe07c63bcc1131b8f01c25627f3d99b"
+  },
+  "mass_kg": 1.9999999999999998,
+  "footprint_m": [
+    0.4796259481524259,
+    0.5035366328831634,
+    0.15094616805549754
+  ],
+  "travel_rad": [
+    3.141592653589793,
+    4.1887902047863905,
+    4.1887902047863905,
+    3.141592653589793,
+    4.1887902047863905,
+    4.1887902047863905,
+    3.141592653589793,
+    4.1887902047863905,
+    4.1887902047863905,
+    3.141592653589793,
+    4.1887902047863905,
+    4.1887902047863905,
+    3.141592653589793,
+    4.1887902047863905,
+    4.1887902047863905
+  ],
+  "preflight": [
+    {
+      "skill": "brace",
+      "level": "bound",
+      "field": "arena.pairs",
+      "cause": "A lone vertical plane cannot balance its own normal in a static free hold.",
+      "experiment": "Test a dynamic bounce or add floor support."
+    },
+    {
+      "skill": "brace/climb",
+      "level": "bound",
+      "field": "arena.pairs",
+      "cause": "Walls 0/1 upper μ₁μ₂ = 0.55 × 0.55 = 0.3025. Static floor-free support on just two perpendicular isotropic planes requires >1. No capacity left for weight.",
+      "experiment": "Compare a higher friction pair or a floor brace."
+    },
+    {
+      "skill": "brace/climb",
+      "level": "bound",
+      "field": "arena.pairs",
+      "cause": "Walls 1/2 upper μ₁μ₂ = 0.55 × 0.55 = 0.3025. Static floor-free support on just two perpendicular isotropic planes requires >1. No capacity left for weight.",
+      "experiment": "Compare a higher friction pair or a floor brace."
+    },
+    {
+      "skill": "brace/climb",
+      "level": "bound",
+      "field": "arena.pairs",
+      "cause": "Walls 2/3 upper μ₁μ₂ = 0.55 × 0.55 = 0.3025. Static floor-free support on just two perpendicular isotropic planes requires >1. No capacity left for weight.",
+      "experiment": "Compare a higher friction pair or a floor brace."
+    },
+    {
+      "skill": "brace/climb",
+      "level": "bound",
+      "field": "arena.pairs",
+      "cause": "Walls 3/0 upper μ₁μ₂ = 0.55 × 0.55 = 0.3025. Static floor-free support on just two perpendicular isotropic planes requires >1. No capacity left for weight.",
+      "experiment": "Compare a higher friction pair or a floor brace."
+    },
+    {
+      "skill": "drive",
+      "level": "unknown",
+      "field": "robot.leg.stations",
+      "cause": "Reach ≤ 0.357 m to tip centres. Inversion leaves 0.156 m total vertical extent at reset.",
+      "experiment": "Compare both start orientations and inspect body drag."
+    },
+    {
+      "skill": "drive/launch",
+      "level": "difficulty",
+      "field": "power.watts",
+      "cause": "Illustrative Σ stall torque / reach / weight = 5.35 at 19.6 N. All-axis stall draws 93.0 W vs 90 W cap.",
+      "experiment": "Compare matched caps and lever arms."
+    }
+  ],
+  "override": true,
+  "prior": null,
+  "continuation": "new",
+  "seeds": {
+    "training": 42,
+    "validation": 20000,
+    "final": 40000
+  },
+  "curriculum": {
+    "drive": {
+      "stage": 2,
+      "attempts": 0,
+      "passed": false,
+      "best_step": 512
+    }
+  },
+  "steps": 512,
+  "spent": {
+    "drive": 512
+  },
+  "skill": "drive",
+  "dependencies": {
+    "drive": {}
+  },
+  "validation": {
+    "split": "validation",
+    "targets": {
+      "drive": {
+        "speed": 1,
+        "duration": 0.5,
+        "lateral": 0.18,
+        "yaw": 0.35,
+        "error": 0.2,
+        "drag_s": 0.06,
+        "recovery_s": 0.8
+      },
+      "launch": {
+        "metric": "obstacle",
+        "height": 1.0,
+        "air_s": 0.06,
+        "lateral": 0.4,
+        "settle_s": 0.16
+      },
+      "wall": {
+        "impulse": 0.2,
+        "work": 0.02,
+        "outgoing": 0.12,
+        "load_s": 0.004
+      },
+      "brace": {
+        "hold_s": 0.24,
+        "slip": 0.3,
+        "force": 2
+      },
+      "climb": {
+        "rise": 0.18
+      },
+      "attack": {
+        "hits": 1,
+        "received": 0
+      }
+    },
+    "summary": {
+      "drive": {
+        "eligible": 2,
+        "excluded": 0,
+        "successes": 0,
+        "rate": 0.0,
+        "ci95": [
+          0,
+          0.6576280471103807
+        ],
+        "missing": 0,
+        "measurements": [
+          0.0,
+          0.0
+        ],
+        "quality": 0.14577303587296842,
+        "mean_forward": 0.2567135460754161,
+        "yaw_error_rad_s": 0.23685665248396356,
+        "wobble_rad_s": 1.1285602718665209,
+        "tip_slip_m_s": 0.05762259929755058,
+        "participation": 0.7011060725244747,
+        "action_saturation": 0.0,
+        "action_jerk": 2.819391785158611e-06
+      }
+    },
+    "trials": [
+      {
+        "passed": false,
+        "mean_forward": 0.25077206117489437,
+        "quality": 0.13894767615980957,
+        "yaw_error_rad_s": 0.24881192735283097,
+        "wobble_rad_s": 1.061063449417603,
+        "tip_slip_m_s": 0.06164875039060972,
+        "participation": 0.6982664439932191,
+        "action_saturation": 0.0,
+        "action_jerk": 2.7596523044597473e-06,
+        "drag_s": 0.0,
+        "sustained_s": 0.0,
+        "sustained": 0.0,
+        "peak": 0.5853513315401202,
+        "tracking": 0.0,
+        "recovery_s": null,
+        "skill": "drive",
+        "variant": "run",
+        "scene": "empty",
+        "face": 0,
+        "seed": 20000,
+        "eligible": true,
+        "local": false,
+        "perturb": 0.0,
+        "measured": 0.0,
+        "peak_W": 64.45785886780662,
+        "power_s": 0.0,
+        "torque_s": 0.35000000000000003,
+        "approached": false,
+        "controlled": false,
+        "events": {},
+        "requests": {
+          "jump": 0,
+          "brace": 0,
+          "climb": 0,
+          "attack": 0
+        }
+      },
+      {
+        "passed": false,
+        "mean_forward": 0.26265503097593784,
+        "quality": 0.15259839558612723,
+        "yaw_error_rad_s": 0.22490137761509615,
+        "wobble_rad_s": 1.1960570943154387,
+        "tip_slip_m_s": 0.05359644820449144,
+        "participation": 0.7039457010557302,
+        "action_saturation": 0.0,
+        "action_jerk": 2.879131265857475e-06,
+        "drag_s": 0.0,
+        "sustained_s": 0.0,
+        "sustained": 0.0,
+        "peak": 0.42497684251266865,
+        "tracking": 0.0,
+        "recovery_s": null,
+        "skill": "drive",
+        "variant": "run",
+        "scene": "empty",
+        "face": 1,
+        "seed": 20001,
+        "eligible": true,
+        "local": true,
+        "perturb": 0.0,
+        "measured": 0.0,
+        "peak_W": 68.82721088044323,
+        "power_s": 0.0,
+        "torque_s": 0.299,
+        "approached": false,
+        "controlled": false,
+        "events": {},
+        "requests": {
+          "jump": 0,
+          "brace": 0,
+          "climb": 0,
+          "attack": 0
+        }
+      }
+    ],
+    "strata": {
+      "drive/run/empty/face0": {
+        "eligible": 1,
+        "excluded": 0,
+        "successes": 0,
+        "rate": 0.0,
+        "ci95": [
+          0,
+          0.7934567085261071
+        ],
+        "missing": 0,
+        "measurements": [
+          0.0
+        ],
+        "quality": 0.13894767615980957,
+        "mean_forward": 0.25077206117489437,
+        "yaw_error_rad_s": 0.24881192735283097,
+        "wobble_rad_s": 1.061063449417603,
+        "tip_slip_m_s": 0.06164875039060972,
+        "participation": 0.6982664439932191,
+        "action_saturation": 0.0,
+        "action_jerk": 2.7596523044597473e-06
+      },
+      "drive/run/empty/face1": {
+        "eligible": 1,
+        "excluded": 0,
+        "successes": 0,
+        "rate": 0.0,
+        "ci95": [
+          0,
+          0.7934567085261071
+        ],
+        "missing": 0,
+        "measurements": [
+          0.0
+        ],
+        "quality": 0.15259839558612723,
+        "mean_forward": 0.26265503097593784,
+        "yaw_error_rad_s": 0.22490137761509615,
+        "wobble_rad_s": 1.1960570943154387,
+        "tip_slip_m_s": 0.05359644820449144,
+        "participation": 0.7039457010557302,
+        "action_saturation": 0.0,
+        "action_jerk": 2.879131265857475e-06
+      }
+    },
+    "passed": false,
+    "policies": {},
+    "limitations": "Measured simulation only. Peaks are not minimum ratings."
+  },
+  "attempts": 0,
+  "progress": {
+    "skill": "drive",
+    "steps": 512,
+    "updates": 10,
+    "elapsed_s": 24.590928120014723,
+    "steps_s": 27.68881439074119,
+    "validation": {
+      "eligible": 2,
+      "excluded": 0,
+      "successes": 0,
+      "rate": 0.0,
+      "ci95": [
+        0,
+        0.6576280471103807
+      ],
+      "missing": 0,
+      "measurements": [
+        0.0,
+        0.0
+      ],
+      "quality": 0.14577303587296842,
+      "mean_forward": 0.2567135460754161,
+      "yaw_error_rad_s": 0.23685665248396356,
+      "wobble_rad_s": 1.1285602718665209,
+      "tip_slip_m_s": 0.05762259929755058,
+      "participation": 0.7011060725244747,
+      "action_saturation": 0.0,
+      "action_jerk": 2.819391785158611e-06
+    },
+    "practice_scale": 0.65,
+    "best_rate": 0.0,
+    "best_quality": 0.14577303587296842,
+    "best_step": 512,
+    "target": {
+      "speed": 1,
+      "duration": 0.5,
+      "lateral": 0.18,
+      "yaw": 0.35,
+      "error": 0.2,
+      "drag_s": 0.06,
+      "recovery_s": 0.8
+    },
+    "saturation_s": 0.0,
+    "torque_s": 0.649,
+    "components": [
+      {
+        "tracking": -52.440273550370904,
+        "effort": -0.662700967577739,
+        "drag": 0.0,
+        "fault": -0.0,
+        "stability": 0.7450000000000011,
+        "progress": 119.06644812644902,
+        "impact": 0.0,
+        "footing": 15.696931141362608,
+        "slip": -3.7755908452241296,
+        "wobble": -37.64418679477464,
+        "saturation": -0.0,
+        "jerk": -0.9185745406221081,
+        "control_steps": 512,
+        "dispatched_steps": 512,
+        "completion": 0.0
+      }
+    ],
+    "dispatched_steps": 512,
+    "control_steps": 512,
+    "status": "training"
+  },
+  "policies": {
+    "drive": "b2e80e21f9b6a060878a97befb4717969262fe2198e2b99d0da7fe3dad2efda7"
+  }
+}

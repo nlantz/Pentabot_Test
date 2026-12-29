@@ -18,7 +18,9 @@ from .design import SKILLS, check, manifest, require_layout, save, resolve
 from .evaluate import evaluate
 from .driver import action_mask
 from .learn import SkillEnv
+from .leg_policy import SharedLegActor, leg_layout
 from .preflight import assess
+from .scenario import DRIVE_SCALES
 from .world import World
 
 torch.set_num_threads(1)
@@ -84,9 +86,20 @@ class SkillPolicy(ActorCriticPolicy):
     coasting. A missed command gives the actor no gradient.
     """
 
-    def __init__(self, *args, skill, **kwargs):
+    def __init__(self, *args, skill, legs=None, **kwargs):
         self.skill = skill
+        self.legs = legs
         super().__init__(*args, **kwargs)
+
+    def _build(self, lr_schedule):
+        super()._build(lr_schedule)
+        if self.legs is not None:
+            # With an empty pi stack SB3 passes the normalized observation
+            # directly to the actor. Keep its separate critic and noise model.
+            self.action_net = SharedLegActor(**self.legs).to(self.device)
+            self.optimizer = self.optimizer_class(
+                self.parameters(), lr=lr_schedule(1), **self.optimizer_kwargs
+            )
 
     def likelihood(self, obs, actions):
         # The continuous policy uses independent Normal distributions. Mask
@@ -113,6 +126,14 @@ class SkillPolicy(ActorCriticPolicy):
 def new_policy(s, env, k):
     t = s["training"]
     n = t["rollout"] * t["workers"]
+    kwargs = dict(skill=k, log_std_init=-1.0)
+    if k == "drive":
+        kwargs.update(
+            legs=leg_layout(World(s)),
+            net_arch=dict(pi=[], vf=[64, 64]),
+            full_std=False,
+            log_std_init=-3.4,
+        )
     return PPO(
         SkillPolicy,
         env,
@@ -128,7 +149,7 @@ def new_policy(s, env, k):
         use_sde=k == "drive",
         sde_sample_freq=5 if k == "drive" else -1,
         target_kl=0.025,
-        policy_kwargs=dict(skill=k, log_std_init=-2.8 if k == "drive" else -1.0),
+        policy_kwargs=kwargs,
     )
 
 
@@ -185,13 +206,24 @@ def counters(env):
     )
 
 
-def log_training(t, skill, steps, spent, env):
+def drive_stage(fraction, quality=0.0):
+    # Promote early for coordinated validation progress. Reserve at least
+    # half the skill budget for practice at the requested speed.
+    if fraction >= 0.50 or quality >= 0.25:
+        return 2
+    if fraction >= 0.20 or quality >= 0.12:
+        return 1
+    return 0
+
+
+def log_training(t, skill, steps, spent, env, stage):
     batch = t["workers"] * t["rollout"]
     interval = t["validation_interval"] * batch
     limit = min(t["per_skill"], spent + t["budget"] - steps) // batch * batch
     totals = counters(env)
     event = dict(
         training=skill,
+        practice_scale=DRIVE_SCALES[stage] if skill == "drive" else None,
         steps=steps,
         skill_steps=spent,
         per_skill=t["per_skill"],
@@ -291,6 +323,7 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                     progress.pop(child, None)
                     spent[child] = 0
             stage = state.get("stage", 0)
+            skill_budget = min(t["per_skill"], t["budget"] - steps + spent[k])
             env = workers(s, k, frozen, stage)
             try:
                 if policy is None or transfer or old.get("compatibility") == "restart":
@@ -303,6 +336,9 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                 policy.set_random_seed(t["seed"] + steps + SKILLS.index(k))
                 last_log = None
                 while steps + batch <= t["budget"] and spent[k] + batch <= t["per_skill"]:
+                    if k == "drive" and drive_stage(spent[k] / skill_budget) > stage:
+                        stage = drive_stage(spent[k] / skill_budget)
+                        env.env_method("widen", stage)
                     policy.learn(batch, reset_num_timesteps=False)
                     steps += batch
                     spent[k] += batch
@@ -318,7 +354,7 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                     ):
                         if last_log is None or monotonic() - last_log >= 30:
                             last_log = monotonic()
-                            log_training(t, k, steps, spent[k], env)
+                            log_training(t, k, steps, spent[k], env, stage)
                         continue
                     training_s = monotonic() - start
                     report = evaluate(
@@ -334,18 +370,21 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                     score = (group["rate"], group["quality"])
                     complete = group["eligible"] > 0 and not group["missing"]
                     passed = False
-                    if (
-                        complete
-                        and not stage
-                        and (
-                            group["rate"] >= 0.5 * s["evaluation"]["success"]
-                            or group["quality"] >= 0.15
-                        )
-                    ):
-                        stage = 1
-                        env.env_method("widen")
+                    practice_scale = DRIVE_SCALES[stage] if k == "drive" else None
+                    if complete:
+                        if k == "drive":
+                            next_stage = min(
+                                stage + 1, drive_stage(spent[k] / skill_budget, group["quality"])
+                            )
+                        else:
+                            next_stage = int(
+                                group["rate"] >= 0.5 * s["evaluation"]["success"]
+                                or group["quality"] >= 0.15
+                            )
+                        if next_stage > stage:
+                            stage = next_stage
+                            env.env_method("widen", stage)
                     if report["passed"] and not cancelled:
-                        env.env_method("widen")
                         report = evaluate(
                             s,
                             models,
@@ -387,6 +426,7 @@ def train(s, out, *, override=False, resume=None, transfer=False, interrupt_afte
                         steps_s=(steps - sum(old.get("spent", {}).values()) if exact else steps)
                         / max(0.001, training_s),
                         validation=group,
+                        practice_scale=practice_scale,
                         best_rate=best[k][0] if k in best else 0.0,
                         best_quality=best[k][1] if k in best else None,
                         best_step=best_step,

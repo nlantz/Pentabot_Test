@@ -49,7 +49,7 @@ if __name__ == "__main__":
     assert e.spec["power"]["watts"] == 30
     assert len(e.spec["sensing"]["channels"]) == 1
     assert e.spec["targets"]["launch"]["height"] == 0.3048
-    assert e.spec["robot"]["overrides"]["L2"]["tip"]["type"] == "spike"
+    assert e.spec["robot"]["overrides"]["L2"] == {"tip": {"type": "spike"}}
     assert e.world.model.nu == 15
     e.write(tmp_path / "changed.json")
     assert load(tmp_path / "changed.json") == e.spec

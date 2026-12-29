@@ -32,6 +32,12 @@ class Sample:
     requested: float = 0.0
     lateral: float = 0.0
     yaw_error: float = 0.0
+    wobble: float = 0.0
+    slip: float = 0.0
+    placement: float = 0.0
+    participation: float = 0.0
+    saturation: float = 0.0
+    jerk: float = 0.0
     progress: float = 0.0
     drift: float = 0.0
     walls: dict = field(default_factory=dict)
@@ -56,16 +62,29 @@ class Meter:
         self.heading = np.array([1.0, 0.0])
         self.launch_time = None
         self.takeoff_com = None
+        self.tip_index = {tip: i for i, tip in enumerate(w.tips)}
+        self.support = np.zeros(len(w.tips))
+        self.change = np.zeros(len(w.axes))
+        self.weight = w.mass * 9.81
 
     def start(self, cmd, driver):
         self.cmd, self.driver = cmd, driver
         self.first = True
+        self.previous_action = driver.previous.copy()
+        self.loads = np.zeros(len(self.support))
         direction = np.asarray(cmd.move, dtype=float)
         self.magnitude = np.linalg.norm(direction)
         self.unit = direction / self.magnitude if self.magnitude else np.array([1.0, 0.0])
         if cmd.jump and driver.active == "launch":
             self.heading = self.w.data.xmat[1].reshape(3, 3)[:2, :2] @ self.unit
             self.origin = self.w.data.qpos[:2].copy()
+        if driver.active == "drive":
+            # Placement relative to each foot's own nominal reach, measured
+            # along the request. This is reward evidence only.
+            points = self.w.data.site_xpos[: len(self.support)] - self.w.data.xpos[1]
+            feet = points @ self.w.data.xmat[1].reshape(3, 3)
+            reach = (feet[:, :2] - self.w.feet[:, :2]) @ self.unit
+            self.placement = np.clip(0.5 + reach / 0.10, 0, 1)
 
     def sample(self):
         w, d = self.w, self.w.data
@@ -107,8 +126,15 @@ class Meter:
             attack=self.first and self.cmd.attack,
             outgoing=tuple(-BEARINGS @ d.qvel[:3]),
         )
+        if self.first:
+            action = self.driver.previous
+            change = action - self.previous_action
+            self.jerk = float(np.mean((change - self.change) ** 2))
+            self.change = change
+            self.saturation = float(np.mean(np.maximum(0, (np.abs(action) - 0.75) * 4) ** 2))
         self.offset = 1 if self.first else self.offset + 1
         self.first = False
+        load = 0.0
         for e in w.contacts:
             if e["phase"] == "end":
                 continue
@@ -120,6 +146,13 @@ class Meter:
             r.hazard |= other == "weapon"
             r.bad |= e["depth"] > 0.006 or role == "body" and other in ("floor", "wall")
             r.spike_touch |= role == "spike" and other == "chassis"
+            if other == "floor" and role in ("rubber", "spike") and self.driver.active == "drive":
+                i = self.tip_index[e["ids"][0]]
+                force = e["force"]
+                self.loads[i] += force
+                load += force
+                r.slip += force * e["slip"]
+                r.placement += force * self.placement[i]
             if other == "wall" and role in ("rubber", "spike"):
                 tip, key = e["ids"]
                 mask = self.axes[tip]
@@ -131,6 +164,19 @@ class Meter:
                     j + work,
                     r.outgoing[int(key[-1])],
                 )
+        if self.driver.active == "drive":
+            if load:
+                r.slip /= load
+                r.placement /= load
+            # Average support over multiple strides so alternating legs need
+            # not be planted simultaneously. Limit credit for impact spikes.
+            if self.offset == w.steps:
+                share = self.loads / max(self.weight * w.steps, self.loads.sum())
+                self.support += (1 - math.exp(-PERIOD / 0.4)) * (share - self.support)
+            r.participation = float(np.minimum(self.support, 1 / len(self.support)).sum())
+            r.wobble = math.hypot(d.qvel[3], d.qvel[4])
+            r.saturation = self.saturation
+            r.jerk = self.jerk
         r.stable = bool(
             r.floor and not r.bad and abs(d.qvel[2]) < 0.25 and np.linalg.norm(d.qvel[3:5]) < 1.0
         )
@@ -170,8 +216,25 @@ def drive_terms(rows, goal):
         if r.requested and r.floor and not (r.bad or r.drag):
             progress += max(-goal["speed"], min(r.forward, r.requested))
         excess = max(0.0, r.forward - r.requested) if r.requested else abs(r.forward)
-        error += (excess + 0.4 * abs(r.lateral)) / goal["speed"] + 0.08 * abs(r.yaw_error)
+        error += (excess + 0.65 * abs(r.lateral)) / goal["speed"] + 0.30 * abs(r.yaw_error)
     return progress / (len(rows) * goal["speed"]), min(1.0, error / len(rows))
+
+
+def gait_terms(rows, goal):
+    """Score economical support only while advancing. Idle stance earns no foot credit."""
+    n = len(rows)
+    footing = sum(
+        min(r.forward, r.requested) / goal["speed"] * (r.placement + r.participation)
+        for r in rows
+        if r.floor and not r.bad and not r.drag and r.forward > 0
+    )
+    return dict(
+        footing=0.25 * footing / n,
+        slip=-0.18 * min(1.0, sum(r.slip for r in rows) / (n * goal["speed"])),
+        wobble=-0.12 * min(1.0, sum(r.wobble for r in rows) / n),
+        saturation=-0.25 * sum(r.saturation for r in rows) / n,
+        jerk=-0.12 * min(1.0, sum(r.jerk for r in rows) / n),
+    )
 
 
 def loaded_faces(r, goal):
@@ -297,11 +360,20 @@ def verdict(s, skill, rows, events=(), variant=""):
             )
             ok &= any(not r.requested and r.tracking for r in rows)
         progress, error = drive_terms(rows, g)
+        gait = gait_terms(rows, g)
         moving = [r.forward for r in rows if r.requested]
         return dict(
             passed=bool(ok),
             mean_forward=sum(moving) / max(1, len(moving)),
-            quality=progress - error - sum(r.bad or r.drag for r in rows) / len(rows),
+            quality=progress
+            + 0.5 * (sum(gait.values()) - error)
+            - sum(r.bad or r.drag for r in rows) / len(rows),
+            yaw_error_rad_s=sum(abs(r.yaw_error) for r in rows) / len(rows),
+            wobble_rad_s=sum(r.wobble for r in rows) / len(rows),
+            tip_slip_m_s=sum(r.slip for r in rows) / len(rows),
+            participation=sum(r.participation for r in rows) / len(rows),
+            action_saturation=sum(r.saturation for r in rows) / len(rows),
+            action_jerk=sum(r.jerk for r in rows) / len(rows),
             drag_s=drag,
             sustained_s=len(sustained) * dt,
             sustained=min((r.forward for r in sustained), default=0.0),

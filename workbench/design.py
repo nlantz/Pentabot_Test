@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "examples/workbench/reference.json"
 DEFAULT = json.loads(REFERENCE.read_text())
 SKILLS = list(DEFAULT["targets"])
-MODEL = "spider-2"
+MODEL = "spider-3"
 PERIOD = 0.02
 
 
@@ -126,7 +126,6 @@ def resolve(patch):
         vector(t["axis"], path + ".tip.axis", True)
         for k in ("mass", "reach", "radius"):
             check(t[k] >= 0 and (k != "radius" or t[k] > 0), path + ".tip." + k)
-        check(t["type"] != "spike" or t["reach"] > 0, path + ".tip.reach", "spike needs reach")
         names = set()
         for i, b in enumerate(leg["stations"]):
             p = f"{path}.stations[{i}]"
@@ -201,7 +200,7 @@ def manifest(world):
         previous=world.axes,
         reference=dict(axes=world.axes, scale="offset from neutral / joint travel"),
         strike_axes=world.axes,
-        drive="bounded offsets with sensed stance and slew-limited tracking",
+        drive="shared leg actor with pooled feedback and bounded, slew-limited offsets",
         bounds=[-1, 1],
         actions=list(zip(world.axes, world.motors)),
         limits=world.limits.tolist(),

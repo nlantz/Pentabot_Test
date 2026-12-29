@@ -182,7 +182,7 @@ class Editor(QMainWindow):
         form.addRow("Run  m/s", self.speed)
         form.addRow("Jump target", row(self.goal_metric, self.height, self.height_unit))
         form.addRow("Sensor suite", self.suite)
-        form.addRow("Tip override", row(self.leg, self.tip, button("Apply to leg", self.apply_leg)))
+        form.addRow("Tip material", row(self.leg, self.tip, button("Apply to leg", self.apply_leg)))
         for field in (self.watts, self.speed, self.height):
             field.valueChanged.connect(self.quick)
         self.goal_metric.currentIndexChanged.connect(self.quick)
@@ -403,8 +403,6 @@ class Editor(QMainWindow):
         key = "L" + str(self.leg.value())
         patch = s["robot"]["overrides"].setdefault(key, {}).setdefault("tip", {})
         patch["type"] = self.tip.currentText()
-        if patch["type"] == "spike" and not patch.get("reach"):
-            patch.update(reach=35, radius=5, mass=0.012)
         self.install(s)
 
     def inspect(self):
@@ -613,16 +611,26 @@ class Editor(QMainWindow):
             line = bytes(self.process.readLine()).decode(errors="replace").strip()
             try:
                 event = json.loads(line)
+                practice = (
+                    f'Practice {event["practice_scale"]:.0%}  ·  '
+                    if event.get("practice_scale")
+                    else ""
+                )
                 if "training" in event:
                     line = (
                         f'{event["training"].upper()}  ·  {event["skill_steps"]:,} / {event["per_skill"]:,}'
-                        f' steps  ·  Active {event["dispatched_steps"]:,} / {event["control_steps"]:,}'
+                        f' steps  ·  {practice}Active {event["dispatched_steps"]:,} / {event["control_steps"]:,}'
                         f'  ·  Next validation at {event["next_validation"]:,}'
                     )
                 elif "skill" in event:
                     g = event["validation"]
                     motion = (
-                        f'Mean forward {g["mean_forward"]:.3f} m/s  ·  ' if "mean_forward" in g else ""
+                        f'{practice}Mean forward {g["mean_forward"]:.3f} m/s  ·  '
+                        f'Yaw error {g["yaw_error_rad_s"]:.2f} rad/s  ·  '
+                        f'Wobble {g["wobble_rad_s"]:.2f} rad/s  ·  '
+                        f'Tip slip {g["tip_slip_m_s"]:.3f} m/s\n'
+                        if "mean_forward" in g
+                        else ""
                     )
                     status = f'{g["missing"]} missing' if g["missing"] else f'{g["rate"]:.0%}'
                     best = (

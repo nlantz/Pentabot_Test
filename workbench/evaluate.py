@@ -145,7 +145,16 @@ def summary(rows):
         quality=sum(r.get("quality", 0.0) for r in eligible) / max(1, n),
     )
     if any("mean_forward" in r for r in eligible):
-        group["mean_forward"] = sum(r.get("mean_forward", 0.0) for r in eligible) / n
+        for key in (
+            "mean_forward",
+            "yaw_error_rad_s",
+            "wobble_rad_s",
+            "tip_slip_m_s",
+            "participation",
+            "action_saturation",
+            "action_jerk",
+        ):
+            group[key] = sum(r.get(key, 0.0) for r in eligible) / n
     return group
 
 
