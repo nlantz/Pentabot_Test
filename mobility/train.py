@@ -49,9 +49,12 @@ class Tracking(gym.Env):
         if self.change <= 0:
             a = r.uniform(-np.pi, np.pi)
             yaw = int(r.choice([-1, 0, 0, 0, 1]))
-            speed = r.uniform(0.09, [0.34, 0.65, 1.0][self.stage])
+            speed = r.uniform(0.09, [0.34, 0.65, 1.0, 1.0][self.stage])
             if yaw and r.random() < 0.45:
                 speed = 0.0
+            if self.stage == 3:
+                yaw = 0 if r.random() < 0.8 else yaw
+                speed = 1.0 if r.random() < 0.6 else r.uniform(0.48, 1.0)
             self.cmd = (tuple(speed * np.array([np.cos(a), np.sin(a)])), yaw)
             self.change = int(r.integers(23, 80))
         d = self.driver
@@ -77,6 +80,9 @@ class Tracking(gym.Env):
             - 0.04 * wobble
             - 0.025 * np.mean(action**2)
         )
+        if self.stage == 3:
+            reward -= 0.37 * self.plant.summary[63:122:3].mean()
+            reward -= 0.15 * np.linalg.norm(error.mean(axis=0))
         self.time += 1
         self.change -= 1
         self.left -= 1
@@ -117,7 +123,7 @@ def main():
     p.add_argument("--rounds", type=int, default=32)
     p.add_argument("--steps", type=int, default=4096)
     p.add_argument("--patience", type=int, default=6)
-    p.add_argument("--stage", type=int, default=0, choices=range(3))
+    p.add_argument("--stage", type=int, default=0, choices=range(4))
     args = p.parse_args()
     import torch
     from stable_baselines3 import PPO

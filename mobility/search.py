@@ -131,6 +131,11 @@ def optimize(args, bounds, mean, fn, make, initializer):
             )
             save(path / f"{i:03}.json", data)
             save(checkpoint, data)
+            if i >= args.patience:
+                previous = json.loads((path / f"{i-args.patience:03}.json").read_text())
+                if previous["best"][0] - best[0] <= max(1.0e-5, 0.001 * abs(best[0])):
+                    print("Plateau after", i + 1, "generations", flush=True)
+                    break
             print(
                 name,
                 i,
@@ -151,6 +156,7 @@ def options():
     p.add_argument("name")
     p.add_argument("--kind", default="normal")
     p.add_argument("--seed", type=int, default=1100899)
+    p.add_argument("--patience", type=int, default=100)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--generations", type=int, default=15)
     p.add_argument("--population", type=int, default=20)

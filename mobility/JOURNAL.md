@@ -144,3 +144,133 @@ python -m mobility.sprint run1 --workers 3 --population 32 --trials 6 --generati
 python -m mobility.benchmark puppet3
 python -m mobility.report original puppet3
 ```
+
+## E08 · High-speed tracking and steering
+
+The first high-speed search tuned yaw harmonics and stroke geometry separately.
+Twenty training probes at full stick with sprint1 averaged .848 m/s forward and
+.243 rad/s mean absolute yaw. They spent 384 ms per 1.2 s window off the floor.
+No continuous half-second passes. Splaying the legs toward a transverse stroke
+(sprint2) brought this to .878 m/s and 283 ms of flight but .556 rad/s absolute
+yaw on 24 probes. Reject that tradeoff. Test alternating opposing foot pairs
+with the least favorable leg taking a shorter stroke (trot1). Keep all original
+gates, even when an airborne interval contributes speed.
+
+The human recording is a development input. Re-drive with
+`python -m mobility.human original puppet3 puppet5`. Use the last velocity at
+each 20 ms tick for this comparison. The original commands were issued under
+different weights. The before column re-simulates the saved spider-3 preview.
+
+| Controller | Speed | Mean absolute lateral | Mean absolute yaw °/s | Peak tilt ° | Mean W |
+|---|---:|---:|---:|---:|---:|
+| Original | .256 | .055 | 14.88 | 5.78 | 12.80 |
+| Puppet3 | .799 | .068 | 36.21 | 9.55 | 19.53 |
+| Puppet5 | .788 | .077 | 17.22 | 9.95 | 20.87 |
+
+Puppet5 reduced oscillation but drifted 28.5° during a long left input.
+`python -m mobility.drift puppet5` showed mean sampled IMU rates consistent
+with substep yaw. The feedback integrator leaked 3% per tick. Test a slower
+leak and stronger rejection of persistent turn bias during fast translation.
+
+## E09 · Wall, corner and transitions
+
+Add tip load, slip and local motor work to the training recorder only. Fit the
+front reach after a deliberate second press (wall1) and separately try two
+outward supports on an explicit hold (corner1). A press during flight starts
+a push attempt within the configured push window. Power to an already loaded
+front foot requires that second edge. Coast after a sensed touch with no edge.
+Puppet5 achieved .668 Ns, .128 J and .504 m/s outgoing on one wall-drive input,
+but the first flight measured 1 ms. The overall movement failed. Two-wall
+support lasted only 8 ms in a jump-to-brace example. The static force
+constraint in LIMITS.md motivates reporting dynamic contact separately.
+
+The cold inverted trajectory hit brief contact gaps during knee extension.
+Changing the transient pulse (flip1) plateaued at 1.80 loss after improving
+from 2.15. Do not deploy. In the 20-heading training screen, the first flight
+of puppet3 cleared the time and rise checks in 20 standing trials, 14
+directional trials, 12 landing-drive trials and zero running and cold inverted
+trials. Puppet4 improved the two middle counts to 16 and 14. These are partial
+diagnostic checks. Test a smoother loaded press and a different transfer
+from already-moving joints. The combined turn search adds separate harmonic
+corrections for both turn signs. An arc1 training screen sustained only
+27/32, mainly from brief yaw spikes and floor contact gaps. Tune vertical
+timing and steering for the combined input while preserving the standalone
+walk and turn.
+
+```sh
+python -m mobility.sprint run2 --kind splay --workers 2 --population 24 --trials 5 --generations 22
+python -m mobility.sprint trot1 --kind trot --workers 3 --population 28 --trials 6 --generations 25
+python -m mobility.surfaces wall1 --kind wall --workers 2 --population 14 --generations 9 --trials 8
+python -m mobility.surfaces corner1 --kind corner --workers 2 --population 14 --generations 9 --trials 8
+python -m mobility.unfold flip1 --workers 2 --population 18 --generations 12 --trials 8
+python -m mobility.press hop6 --workers 2 --population 20 --generations 18 --trials 12
+python -m mobility.coupled curve1 --workers 2 --population 16 --trials 10 --generations 14
+python -m mobility.assemble puppet5 --base arc1 --guard .285 --standing hop3 --speed run1 --jump hop5 --wall wall1 --corner corner1
+python -m mobility.steer steer1 --workers 2 --population 14 --trials 6 --generations 12
+python -m mobility.transfer approach1 --workers 2 --population 20 --trials 9 --generations 15
+python -m mobility.train puppet5 residual2 --stage 3 --patience 8 --rounds 36
+```
+
+## E10 · High-speed follow-up and flight measurements
+
+Puppet6 slowed bias decay and increased proportional tracking. The long human
+recording reached .765 m/s, .067 m/s lateral and 19.71°/s mean absolute yaw.
+The speed and angular speed regressed relative to puppet5. Reject steer1.
+The paired-leg high-speed gait averaged .902 m/s in 24 probes but .339 rad/s
+yaw and 373 ms without floor contact per command, with 0/24 sustained passes.
+Test a compensating vertical oscillation (support1), then independent yaw
+and reach trajectories for transverse leg pairs (cross1).
+
+The second PPO search used 57,344 steps in 551 s and terminated after eight
+non-improvements. Its best stage 3 score was −.09887 at 24,576 steps versus
+−.11236 at the starting gait. Evaluate that checkpoint under the original
+physical gates. No extra network inputs.
+
+| First flight reaches rise and duration thresholds on 28 training inputs | Directional | Landing-drive | Running | Wall approach |
+|---|---:|---:|---:|---:|
+| Puppet5 | 23 | 20 | 0 | 5 |
+| Puppet6 | 26 | 26 | 0 | 4 |
+| Puppet7 | 26 | 26 | 0 | 14 |
+
+This diagnostic omits landing and wall work, and the 10 mm rise check is
+unnecessary for wall jumps. No impact on the actual verdicts. A moving launch
+using approach1 blends loaded and raised legs differently. It extended wall
+approach flights but did little for running. An inverted press with nearly
+straight knees briefly left the floor before takeoff and landed on the body.
+Test a staggered knee sweep with a shorter catch (flip2). For drive transitions
+tune timing to reduce the longest interruption after incoming random commands.
+
+The compute ledger is regenerated by `python -m mobility.ledger > mobility/COMPUTE.md`.
+
+```sh
+python -m mobility.assemble puppet6 --base arc1 --guard .285 --standing hop3 --speed run1 --jump hop6 --wall wall1 --corner corner1 --curve curve1 --steer steer1
+python -m mobility.assemble puppet7 --base arc1 --guard .285 --standing hop3 --speed run1 --jump hop6 --wall wall1 --corner corner1 --curve curve1 --transfer approach1
+python -m mobility.jump_screen puppet5 puppet6 puppet7 --count 28 --workers 2 --cases running directional landing_drive wall
+python -m mobility.sprint support1 --kind support --workers 2 --population 26 --generations 30 --trials 6 --patience 6
+python -m mobility.backstroke flip2 --workers 2 --population 28 --generations 32 --trials 10 --patience 8
+python -m mobility.transverse cross1 --workers 2 --population 32 --trials 9 --generations 42 --patience 8
+```
+
+## E11 · Intermediate speed and loading
+
+On 32 paired random training probes the PPO correction changed mean speed by
++.001 m/s and mean absolute yaw by −.001 rad/s. It still had 0 sustained full-speed
+and 6 analog passes. On the longer recording it regressed to .744 m/s and 20.73°/s
+mean yaw. Preserve the weights for reproduction, exclude them from the main controller.
+The support1 gait reached .928 m/s, .053 m/s mean absolute lateral speed and
+.237 rad/s mean absolute yaw on 36 randomized full-speed requests. It spent
+356 ms per request without ground contact. Speed tracking held on 20/36, yaw
+on 3/36, support on 0/36. Test the full gait on real command changes and try a
+dedicated intermediate-speed branch (mid1). Analog control at .49 m/s otherwise
+saw .73 rad/s peak yaw error and 76 ms airborne.
+
+The second inversion extension stopped at 9 generations. The first departure
+averaged only 1.33 ms on 36 cold inverted jumps. This suggests an issue during
+the knee reversal before the press. Inspect that transition independently.
+
+```sh
+python -m mobility.refine walk2 --kind walk --workers 2 --trials 14 --population 26 --generations 32 --patience 8
+python -m mobility.refine curve2 --kind curve --workers 2 --trials 14 --population 26 --generations 32 --patience 8
+python -m mobility.liftoff hop7 --workers 2 --trials 14 --population 30 --generations 35 --patience 8
+python -m mobility.middle mid1 --workers 2 --population 32 --trials 12 --generations 40 --patience 8
+```

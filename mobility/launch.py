@@ -21,15 +21,27 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
+            if "stroke" in driver.params:
+                from .backstroke import stroke
+
+                return stroke(driver, q, age)
+            if "unfold" in driver.params:
+                return lifting(driver, q, age)
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "transfer" in driver.params and np.linalg.norm(g.velocity) > 0.1:
+        return moving(driver, age, sign)
+    if size and "liftoff" in driver.params:
+        from .liftoff import planted
+
+        return planted(driver, age, sign, v)
     wind = round(cfg.get("wind", 3))
     duration = round(cfg.get("duration", 5))
     progress = np.clip((age - wind + 1) / duration, 0, 1)
     z = cfg.get("down", 0.078) + cfg.get("extension", 0.105) * progress
     shift = cfg.get("sweep", 0.045)
-    offset = shift * (0.35 - progress)
+    offset = shift * (cfg.get("lead", 0.35) - progress)
     xy = (radius + cfg.get("bend", 0) * progress) * g.radial + v * offset
     if age >= wind + duration or driver.airborne:
         z = cfg.get("tuck", 0.081)
@@ -40,8 +52,66 @@ def thrust(driver):
         neutral = g.ik(g.radial * radius, driver.params["height"], sign)
         direct = g.ik(g.radial * radius + v * offset, driver.params["height"], sign)
         progress_ticks = duration * progress
+        if "ramp_up" in cfg:
+            # Smooth take-up across the first half of the extension.
+            progress_ticks *= 1 + cfg["ramp_up"] * (1 - progress)
+            direct = g.ik(
+                g.radial * (radius + progress * cfg["spread"]) + v * offset,
+                driver.params["height"] + progress * cfg["toe"],
+                sign,
+            )
         target = neutral.reshape(-1, 3).copy()
         target[:, 1] += sign * cfg["push"] * progress_ticks
         target[:, 2] += sign * (cfg["flex"] + cfg["curve"] * progress) * progress_ticks
         return target.ravel() + direct - neutral
     return g.ik(xy, z, sign)
+
+
+def lifting(driver, q, age):
+    """Short extension relative to the current support on nearly straight knees."""
+    p = driver.params["unfold"]
+    lift = round(p["extension"])
+    a = min(lift, age + 1)
+    b = max(0, age + 1 - lift)
+    target = q.copy()
+    target[:, 1] += a * p["pitch"] + b * p["release"]
+    target[:, 2] += a * p["knee"] + b * p["fold"]
+    if b:
+        target[:, 1] = np.minimum(target[:, 1], -0.15 - 0.5 * target[:, 2])
+    return target.ravel()
+
+
+def moving(driver, age, sign):
+    """Blend from the measured leg cycle into a loaded extension."""
+    g = driver.gait
+    p = driver.params["transfer"]
+    cfg = driver.params["jump"]
+    wind = round(p["prepare"])
+    duration = round(p["duration"])
+    v = np.asarray(driver.direction)
+    if age >= wind + duration:
+        return g.ik(g.radial * driver.params["radius"] + unit_dir(v) * cfg["reach"], cfg["tuck"], sign)
+    if age == 0:
+        driver.transfer_anchor = driver.reference.reshape(5, 3).copy()
+        driver.planted = np.array(driver.samples["switches"]["value"]) > 0.5
+    progress = min(1.0, (age + 1) / wind)
+    ticks = max(0, age + 1 - wind)
+    phase = ticks / duration
+    anchor = driver.transfer_anchor.copy()
+    anchor[:, 1] += sign * p["load"]
+    anchor[:, 2] += sign * p["drop"]
+    end = g.ik(
+        driver.params["radius"] * g.radial - p["travel"] * v * phase,
+        driver.params["height"] + p["spread"],
+        sign,
+    ).reshape(5, 3)
+    weight = np.where(driver.planted, p["keep"], p["follow"])[:, None]
+    blend = (1.0 - weight) * progress
+    q = anchor + blend * (end - anchor)
+    q[:, 1] += sign * p["pitch"] * ticks
+    q[:, 2] += sign * p["knee"] * ticks
+    return q.ravel()
+
+
+def unit_dir(v):
+    return v / max(0.01, np.linalg.norm(v))

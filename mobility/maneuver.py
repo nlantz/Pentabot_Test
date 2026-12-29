@@ -48,13 +48,16 @@ def command(d, cmd, sensors):
         d.airborne = True
     facing = (d.gait.radial @ unit(d.direction)) > 0.4
     front_only = bool(d.support and np.any(facing & contact) and not np.any(~facing & contact))
+    manual = d.params.get("manual", False)
+    if manual and previous == "flight" and d.support:
+        d.touched = True
     if cmd.jump:
         if d.held:
             record("launch", "release hold first")
         elif age < cfg["launch_s"] + cfg["flight_s"]:
             if (
                 d.airborne
-                and front_only
+                and (front_only or (manual and not d.support and not d.touched))
                 and age >= 0.06
                 and d.pushed < d.jumped
                 and previous == "flight"
@@ -64,6 +67,7 @@ def command(d, cmd, sensors):
             else:
                 record("wall", "needs airborne reach and sensed front support")
         elif d.support:
+            d.touched = False
             d.jumped = d.time
             d.direction = cmd.move
             d.airborne = False
@@ -74,7 +78,7 @@ def command(d, cmd, sensors):
             record("launch", "no sensed support")
     if held:
         d.active = held
-    elif d.time - d.pushed < cfg["push_s"] and front_only:
+    elif d.time - d.pushed < cfg["push_s"] and in_air and front_only:
         d.active = "wall"
     elif (in_air or age == 0) and age < cfg["launch_s"] and not d.airborne:
         d.active = "launch"
@@ -98,11 +102,13 @@ def reach(d):
     sign = 1 if d.samples["imu"]["value"][2] <= 0 else -1
     radius = d.params["radius"]
     down = d.params["height"]
-    if d.active == "wall":
+    if d.params.get("manual") and d.active in ("brace", "climb"):
+        return hold(d, sign)
+    if d.active == "wall" or (d.params.get("manual") and d.time - d.pushed < d.config["push_s"]):
         direction = unit(d.direction)
         front = np.maximum(0.0, g.radial @ direction)
         xy = radius * g.radial + direction * front[:, None] * cfg["push"]
-        return g.ik(xy, down, sign)
+        return g.ik(xy, cfg.get("push_down", down), sign)
     if d.active == "flight":
         # Extend only toward the bearing of the first press. On first
         # sensed contact the motor bus coasts unless a second edge arrives.
@@ -110,7 +116,16 @@ def reach(d):
         front = np.maximum(0.0, g.radial @ direction)
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
-        return g.ik(xy, d.params["jump"]["tuck"], sign)
+        target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "stroke" in d.params and sign < 0:
+            k = np.asarray(d.samples["encoders"]["value"][2:15:3])
+            cap = -d.params["stroke"]["brake"] - 0.5 * (k - 0.12)
+            target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
+        if "unfold" in d.params and sign < 0:
+            k = np.asarray(d.samples["encoders"]["value"][2:15:3])
+            cap = -d.params["unfold"]["catch"] - 0.5 * (k - 0.12)
+            target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
+        return target
     # A held brace opens two supports around the requested direction.
     # With no stick, extend evenly. No approach or wall search is performed.
     direction = unit(d.move)
@@ -127,3 +142,35 @@ def reach(d):
         z[front & contact] += cfg["stroke"]
         z[~front] = cfg["fold"]
     return g.ik(xy, z, sign)
+
+
+def hold(d, sign):
+    """Extend the two closest legs toward either side of the stick.
+    Transfer load only on a deliberate hold with two sensed contacts.
+    """
+    cfg = d.params["contact"]
+    g = d.gait
+    direction = unit(d.move)
+    if not direction.any():
+        return g.ik(g.radial * cfg["spread"], d.params["height"], sign)
+    tangent = np.array([-direction[1], direction[0]])
+    a = cfg["opening"]
+    bearings = direction * np.cos(a) + np.array([-1.0, 1.0])[:, None] * tangent * np.sin(a)
+    legs = np.argmax(bearings @ g.radial.T, axis=1)
+    xy = d.params["radius"] * g.radial
+    down = np.full(5, d.params["height"])
+    contact = np.asarray(d.samples["switches"]["value"]) > 0.5
+    if d.time == d.held_since:
+        d.held_depth = 0.0
+        d.climb_stroke = 0.0
+    if contact[legs].all() and d.time - d.held_since > 0.1:
+        d.held_depth = min(1.0, d.held_depth + 0.19)
+        if d.active == "climb":
+            d.climb_stroke = min(cfg["stroke"], d.climb_stroke + 0.013)
+    else:
+        d.held_depth *= 0.86
+        d.climb_stroke *= 0.94
+    down += d.held_depth * (cfg["fold"] - down)
+    xy[legs] = cfg["spread"] * bearings
+    down[legs] = cfg["wall_height"] + d.climb_stroke
+    return g.ik(xy, down, sign)

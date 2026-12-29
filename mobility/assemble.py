@@ -16,6 +16,12 @@ def main():
     p.add_argument("--speed")
     p.add_argument("--guard", type=float)
     p.add_argument("--standing")
+    p.add_argument("--wall")
+    p.add_argument("--corner")
+    p.add_argument("--unfold")
+    p.add_argument("--curve")
+    p.add_argument("--steer")
+    p.add_argument("--transfer")
     args = p.parse_args()
     params = assemble(args.base, args.jump)
     params.update(roll_release=-0.18)
@@ -25,6 +31,18 @@ def main():
         params["standing"] = settings(args.standing)
     if args.speed:
         params = config(params, settings(args.speed))
+    if args.wall and args.corner:
+        params.update(manual=True)
+        params["contact"].update(settings(args.wall))
+        params["contact"].update(settings(args.corner))
+    if args.unfold:
+        params["unfold"] = settings(args.unfold)
+    if args.steer:
+        params["steer"] = settings(args.steer)
+    if args.transfer:
+        params["transfer"] = settings(args.transfer)
+    if args.curve:
+        params["curve_params"] = settings(args.curve)
     save(ROOT.parent / "controllers" / f"{args.name}.json", params)
 
 

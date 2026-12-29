@@ -4,9 +4,9 @@
 #include <math.h>
 
 void tick(const mjModel *m, mjData *d, double *target, const double *increment, const double *enabled,
-          const int *tips, double *switches, double *summary) {
+          const int *tips, double *switches, double *summary, double *walls) {
     for(int j=0;j<20;j++) {
-        double torque[15], linear=0, copper=0;
+        double work[5]={0}, torque[15], linear=0, copper=0;
         for(int i=0;i<15;i++) {
             target[i]+=increment[i];
             double v=d->qvel[6+i];
@@ -19,6 +19,7 @@ void tick(const mjModel *m, mjData *d, double *target, const double *increment, 
         double scale=linear+copper>87 ? 174/(linear+sqrt(linear*linear+348*copper)):1;
         for(int i=0;i<15;i++) {
             double t=d->ctrl[i]=torque[i]*scale*enabled[i];
+            work[i/3]+=.001*t*d->qvel[6+i];
             summary[0]+=.001*(.2+fmax(t*d->qvel[6+i],0)/.8+6*(t/2.5)*(t/2.5));
         }
         mj_step(m,d);
@@ -41,7 +42,25 @@ void tick(const mjModel *m, mjData *d, double *target, const double *increment, 
             if(f[0]<=1e-8) continue;
             if(!c->geom[0]||!c->geom[1]) summary[63+3*j]=0;
             summary[1]=fmax(summary[1],-c->dist);
-            for(int k=0;k<5;k++) if(c->geom[0]==tips[k]||c->geom[1]==tips[k]) switches[k]=1;
+            for(int k=0;k<5;k++) {
+                int tip=tips[k];
+                if(c->geom[0]!=tip && c->geom[1]!=tip) continue;
+                switches[k]=1;
+                int surface=c->geom[0]==tip?c->geom[1]:c->geom[0];
+                for(int w=0;w<4;w++) if(tips[5+w]==surface) {
+                    double *out=walls+(j*4+w)*3;
+                    int b=m->geom_bodyid[tip];
+                    const double *v=d->cvel+6*b;
+                    double rv[3],x[3],tangent[3];
+                    mju_sub3(x,c->pos,d->subtree_com+3);
+                    mju_cross(rv,v,x);
+                    mju_addTo3(rv,v+3);
+                    mju_addScl3(tangent,rv,c->frame,-mju_dot3(rv,c->frame));
+                    out[0]+=f[0];
+                    out[1]=fmax(out[1],mju_norm3(tangent));
+                    out[2]+=work[k];
+                }
+            }
         }
     }
 }

@@ -37,7 +37,7 @@ def compile_backend():
             check=True,
         )
         lib = ct.CDLL(str(out))
-        lib.tick.argtypes = [ct.c_void_p] * 8
+        lib.tick.argtypes = [ct.c_void_p] * 9
         lib.tick.restype = None
         return lib
 
@@ -60,9 +60,12 @@ class Plant:
             )
         ):
             raise ValueError("accelerator only supports the frozen v1 robot")
-        self.tips = np.asarray([w.model.geom(k).id for k in w.tips], np.int32)
+        self.tips = np.asarray(
+            [w.model.geom(k).id for k in [*w.tips, *(f"wall{i}" for i in range(4))]], np.int32
+        )
         self.tick = compile_backend().tick
         self.summary = np.zeros(122)
+        self.walls = np.zeros((20, 4, 3))
         w.step = self.step
 
     def reset(self, params, **spawn):
@@ -81,6 +84,7 @@ class Plant:
             w.target = end
         enabled = w.enabled.astype(float)
         switch = np.zeros(5)
+        self.walls.fill(0)
         self.tick(
             w.model._address,
             w.data._address,
@@ -90,6 +94,7 @@ class Plant:
             self.tips.ctypes.data,
             switch.ctypes.data,
             self.summary.ctypes.data,
+            self.walls.ctypes.data,
         )
         w.sensors.latch.fill(0)
         w.sensors.switch[:] = switch

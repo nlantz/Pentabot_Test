@@ -85,8 +85,15 @@ class Puppet(Controller):
     def apply(self, outputs):
         if "contact" in self.params:
             self.reaching = self.active == "flight" and not self.support
+            if self.params.get("manual") and self.touched:
+                self.reaching = False
             if self.active == "drive":
+                if self.residual:
+                    obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
                 target = self.gait.target(self.move, self.yaw, self.samples)
+                if self.residual:
+                    mix = np.clip((np.linalg.norm(self.move) - 0.36) / 0.25, 0, 1)
+                    target += mix * 2.0 * self.residual.act(obs)
             elif self.active == "launch":
                 target = thrust(self)
             else:
@@ -125,7 +132,13 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("name", nargs="?", default="best")
     p.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
+    p.add_argument("--replay", type=Path)
     args = p.parse_args()
+    if args.replay:
+        from .evidence import read
+        from workbench.pilot import window
+
+        return window(record=read(args.replay))
     from .window import window
     from time import time_ns
 

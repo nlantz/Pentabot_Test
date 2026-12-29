@@ -50,10 +50,42 @@ class Stride:
                 p["balance"] = (
                     np.asarray(p["balance"]) * (1 - ratio) + np.asarray(p["speed_balance"]) * ratio
                 )
+        if "middle" in p and ratio:
+            speed = np.linalg.norm(v)
+            mix = min(1.0, (speed - 0.365) / 0.09, max(0.0, (0.735 - speed) / 0.13))
+            if mix:
+                mid = p["middle"]
+                p.update({k: p[k] + mix * (x - p[k]) for k, x in mid["gait"].items()})
+                p["balance"] += mix * (np.asarray(mid["balance"]) - p["balance"])
+        if "walk_params" in p:
+            weight = max(0.0, 1.0 - abs(turn)) * min(1.0, np.linalg.norm(v) / 0.20) * (1.0 - ratio)
+            p = {**p, **{k: p[k] + weight * dv for k, dv in p["walk_params"].items()}}
+        if "curve_params" in p:
+            weight = abs(turn) * min(1.0, np.linalg.norm(v) / 0.18)
+            p = {**p, **{k: p[k] + weight * dv for k, dv in p["curve_params"].items()}}
         active = min(1.0, strength / 0.09)
         error = turn - imu[5]
-        self.bias = np.clip(0.97 * self.bias + error * 0.035, -0.35, 0.35) * active
+        if "steer" in p and ratio:
+            ctrl = p["steer"]
+            # Integrate the yaw discrepancy across multiple steps. Keep
+            # the requested turn, and clear windup when motion stops.
+            self.bias = (
+                np.clip(
+                    (0.97 + ratio * (ctrl["memory"] - 0.97)) * self.bias
+                    + (0.035 + ratio * (ctrl["ki"] - 0.035)) * error,
+                    -0.55,
+                    0.55,
+                )
+                * active
+            )
+            self.filtered = getattr(self, "filtered", 0.0) * (1 - ctrl["band"]) + ctrl["band"] * error
+        else:
+            self.bias = np.clip(0.97 * self.bias + error * 0.035, -0.35, 0.35) * active
+            self.filtered = 0.0
         omega = turn * p.get("turn", 1.0) + active * p.get("gyro", 0.16) * error + self.bias
+        if "steer" in p and ratio:
+            omega += ratio * (ctrl["offset"] + ctrl["kp"] * self.filtered)
+            v = v + ratio * ctrl["crab"] * np.array([-v[1], v[0]])
         radius = p.get("radius", 0.252)
         velocity = v * p.get("gain", 1.0) + omega * radius * self.tangent
         if "arc_balance" in p:
@@ -90,7 +122,32 @@ class Stride:
             m = v / max(0.01, np.linalg.norm(v))
             side = (self.tangent @ m) * (self.radial @ m)
             xy += p["skew"] * ratio * side[:, None] * self.tangent
+        if "reduce" in p and ratio:
+            # Orienting a stance arc across the requested direction moves
+            # horizontal load off the knee and onto the yaw servo.
+            m = v / max(0.01, np.linalg.norm(v))
+            side = self.tangent @ m
+            radial = self.radial @ m
+            angle = -ratio * p["splay"] * np.arctan2(radial, np.abs(side)) * np.tanh(side * 5)
+            axis = self.radial * np.cos(angle[:, None]) + self.tangent * np.sin(angle[:, None])
+            xy += (radius - self.mount) * (axis - self.radial)
+            # Reduce radial travel on the near-parallel leg and let the
+            # other legs carry more load while it resets.
+            weight = ratio * np.exp(-(((self.tangent @ m) / 0.43) ** 2))
+            xy -= p["reduce"] * weight[:, None] * along[:, None] * v
+            down -= p["relief"] * weight
+        if "shorten" in p and ratio:
+            from .trot import paired
+
+            next_xy, next_down = paired(self, p, v, omega, phase[0], strength)
+            xy += ratio * (next_xy - xy)
+            down += ratio * (next_down - down)
         desired = self.ik(xy, down, sign)
+        if "orient" in p and ratio:
+            from .transverse import sweep
+
+            legs = sweep(self, p, v, omega, phase[0], sign)
+            desired += ratio * (legs - desired)
         if sign < 0 and "roll_guard" in p:
             k = q[:, 2]
             high = -p["roll_guard"] - 0.5 * (k - 0.12)
