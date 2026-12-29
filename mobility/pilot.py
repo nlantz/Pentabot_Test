@@ -1,0 +1,139 @@
+"""Live controller adapter. No access to world state after construction."""
+
+import argparse
+from pathlib import Path
+import json
+import numpy as np
+from workbench.driver import Controller
+from workbench.design import load
+from workbench.play import Round
+from .reproduce import ROOT
+from .launch import thrust
+from .maneuver import command, reach
+
+
+class Zero:
+    def predict(self, obs, deterministic=True):
+        return np.zeros(15), None
+
+
+def settings(name):
+    if isinstance(name, dict):
+        return name
+    return json.loads((ROOT.parent / "controllers" / f"{name}.json").read_text())
+
+
+class PilotRound(Round):
+    def reset(self, seed=None):
+        super().reset(seed)
+        self.driver = Puppet(self.world, self.params)
+
+
+def game(spec, candidate, scene="empty", seed=42):
+    config = settings(candidate)
+    keys = ["drive", "launch", "wall", "brace", "climb"]
+    result = PilotRound.__new__(PilotRound)
+    result.params = config
+    PilotRound.__init__(
+        result,
+        spec,
+        {key: Zero() for key in keys},
+        scene,
+        seed,
+        seconds=0,
+        policies=dict(mobility=config),
+    )
+    if config.get("ramp"):
+        from .ramp import ramp
+
+        ramp(result.world)
+    return result
+
+
+class Puppet(Controller):
+    def __init__(self, w, params):
+        super().__init__(w, {"drive", "launch", "wall", "brace", "climb"})
+        self.params = params
+        from .stride import Stride
+
+        self.gait = Stride(w, params)
+        self.initial = True
+        self.residual = None
+        if "ppo" in params:
+            from .residual import Residual
+
+            self.residual = Residual(params["ppo"])
+
+    def request(self, cmd, sensors):
+        if "contact" in self.params:
+            if self.initial:
+                self.reference = np.asarray(sensors.inspect()["encoders"]["value"][:15])
+                self.initial = False
+            return command(self, cmd, sensors)
+        obs = super().request(cmd, sensors)
+        # Explicitly exclude ideal telemetry from every downstream control path.
+        self.samples = {key: self.samples[key] for key in ("encoders", "imu", "switches")}
+        if "jump" in self.params and self.active == "flight":
+            if self.airborne and self.support and cmd.t - self.jumped > 0.14:
+                self.active = "drive"
+                self.jumped = -10.0
+        if self.initial:
+            self.reference = np.asarray(self.samples["encoders"]["value"][:15])
+            self.initial = False
+        return obs
+
+    def apply(self, outputs):
+        if "contact" in self.params:
+            self.reaching = self.active == "flight" and not self.support
+            if self.active == "drive":
+                target = self.gait.target(self.move, self.yaw, self.samples)
+            elif self.active == "launch":
+                target = thrust(self)
+            else:
+                target = reach(self)
+            desired = np.clip(target, *self.limits.T)
+            self.previous = np.clip((desired - self.reference) / self.config["slew"], -1.0, 1.0)
+            return self.previous.copy()
+        action = super().apply(outputs)
+        if "jump" in self.params and self.active == "flight":
+            self.reaching = not self.support
+        return action
+
+    def joint_change(self, action, driving):
+        if "contact" in self.params:
+            self.reference = np.clip(self.reference + action * self.config["slew"], *self.limits.T)
+            return action
+        if driving:
+            if self.residual:
+                obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
+            desired = self.gait.target(self.move, self.yaw, self.samples)
+            if self.residual and (np.any(self.move) or self.yaw):
+                desired += self.residual.act(obs)
+        elif "jump" in self.params and self.active in ("launch", "flight"):
+            desired = thrust(self)
+        else:
+            return super().joint_change(action, driving)
+        slew = self.config["slew"]
+        change = np.clip(desired - self.reference, -slew, slew)
+        target = np.clip(self.reference + change, *self.limits.T)
+        change = (target - self.reference) / slew
+        self.reference = target
+        return change
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("name", nargs="?", default="best")
+    p.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
+    args = p.parse_args()
+    from .window import window
+    from time import time_ns
+
+    window(
+        game(load(ROOT / "robot.json"), args.name, args.scene),
+        out=Path("runs") / f"mobility-{time_ns()}.json",
+    )
+
+
+if __name__ == "__main__":
+    main()
