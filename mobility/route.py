@@ -1,5 +1,6 @@
 """Re-drive actual key timings on both controllers and plot motion in world coordinates."""
 
+import argparse
 import gzip
 import json
 from pathlib import Path
@@ -20,7 +21,13 @@ REPLAYS = ROOT / "replays"
 
 
 def run(name, scale, source):
-    game = build(name, source["scene"], source["seed"])
+    if name == "straight":
+        from .walking_pilot import experiment
+
+        game = experiment(source["scene"])
+        game.reset(source["seed"])
+    else:
+        game = build(name, source["scene"], source["seed"])
     np.testing.assert_allclose(source["initial"], game.initial)
     assert np.allclose(game.initial[:7], [0, 0, game.initial[2], 1, 0, 0, 0])
     movement = []
@@ -52,7 +59,9 @@ def run(name, scale, source):
             old = read(path)
             assert len(old["frames"]) == len(record["frames"])
             for new, saved in zip(record["frames"], old["frames"]):
-                np.testing.assert_allclose(new["qpos"], saved["qpos"], atol=1e-7, rtol=0)
+                assert json.loads(json.dumps(new["cmd"])) == saved["cmd"]
+                for field in ("qpos", "action", "velocity"):
+                    np.testing.assert_allclose(new[field], saved[field], atol=1e-7, rtol=0)
     state = np.array([game.initial] + [f["qpos"] for f in record["frames"]])
     axes = Rotation.from_quat(state[:, [4, 5, 6, 3]]).as_matrix()
     yaw = np.degrees(np.unwrap(np.arctan2(axes[:, 1, 0], axes[:, 0, 0])))
@@ -120,9 +129,17 @@ def plot(data, name):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--straight", action="store_true", help="Record or verify the optional key 2 pilot"
+    )
+    args = parser.parse_args()
     start = monotonic()
     name = verify()
     source = read(REPLAYS / "driving-input.json.gz")
+    if args.straight:
+        run("straight", 0.30, source)
+        return
     print(
         """# Re-driving the keyboard input
 

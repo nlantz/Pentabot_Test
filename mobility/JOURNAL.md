@@ -1483,3 +1483,53 @@ solely to Drive10.
 python -m mobility.routes --workers 6
 .venv/bin/python -m mobility.walking_pilot
 ```
+
+## E58 · Regression checks and optional controller
+
+[Independent re-simulation](RECHECK.md) used 11,686.5 worker seconds
+for the original and 15,148.0 for Drive10. All 2,304 development
+trials matched every field of the score exactly, apart from timing
+and job metadata. This includes the archived baseline measured before
+the logging optimization. Verified the 9,504 archived rows against the
+matrix, plus the selection recipe and hashes. The selected sources,
+original robot and both official suites remain unchanged.
+
+The [always-on variant](ALWAYS.md) used 13,782.6 worker seconds in live
+development runs, 4,153.6 elapsed seconds across the experiment. Gains
+on wall jump into drive and arc to straight were outweighed by
+regressions in arcs, straight to arc, turn to arc, arc to turn and two
+jumping transitions. It also changed which mixed sessions passed.
+Reject. The [straight-only experiment](STRAIGHT.md) used 14,089.4 worker
+seconds in live development runs, 3,021.3 elapsed seconds overall. It
+preserved every development verdict. The changes to walking commands
+still alter physical trajectories. On the recorded keyboard timings at
+0.30 m/s it reached 0.285 m/s, peak heading error 2.20°, ending +1.84°,
+compared with the selected 0.285 m/s, 7.60° and −7.24°. Recorded and
+independently simulated the key 2 replay twice. Leave it opt-in because
+of the mixed turning tradeoff in E57 and lack of full independent
+certification.
+
+The new pilot initially collided with the name of an existing training
+script. Restored the training script exactly, gave the pilot a separate
+module and reran the tests from a fresh process. All 220 passed in
+217.70 s with two Gymnasium warnings for infinite observation bounds.
+In offscreen Qt, verified the speed controls and single jump edge for
+both pilots. With evaluation jobs idle the default simulated 6.54 s in
+6.61 s during an upright keyboard walk that included turning and stopping.
+The software OpenGL window drew 90 times during this interval. This
+tests one local environment, with no physical gamepad attached.
+
+## E59 · Check for unrequested action at the motor level
+
+The dispatch checks alone cannot show whether an unrequested motor
+stroke follows a front contact in flight. Test both pilots on the same
+100 new approaches per side, each with and without a deliberate second
+press. Use the v1 gates and check every measured motor torque in flight
+after a sensed touch and before any second press. Require zero such
+torque, no wall action without a second press and no unrequested hold.
+Keep physical contact, wall push and successful wall jump separate.
+This study is independent of the locked suite.
+
+```sh
+python -m mobility.wall_audit --workers 8
+```

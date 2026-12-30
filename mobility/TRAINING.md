@@ -128,9 +128,12 @@ python -m mobility.range_test "$name" --workers 6
 python -m mobility.forecast --workers 2
 python -m mobility.response --workers 1
 python -m mobility.route
+python -m mobility.route --straight
 python -m mobility.slow_heading --workers 4
 python -m mobility.slow_heading --straight --workers 6
 python -m mobility.routes --workers 6
+python -m mobility.studies
+python -m mobility.wall_audit --workers 8
 ```
 
 The [matrix](MATRIX.md) compares each case with the original. Its generator
@@ -145,3 +148,11 @@ re-simulates 2,304 trials even if all local result caches are present.
 Run it before regenerating the matrix if you want to compare with the
 original checked-in records. The forecast command is an offline diagnostic.
 It never supplies inputs to the controller or changes a movement score.
+
+The route plot uses Matplotlib. Repeating either route command checks the
+existing walking replay against a fresh live simulation. The additional
+[diagnostic archive](studies.jsonl.gz) combines the fixed speeds, timed
+impacts, paired steering, motor response and walking feedback experiments
+under different study names. It excludes the official trials. Generate
+it after completing those diagnostics. The sensor forecast and the two
+heading comparisons are research tools and do not change the default.

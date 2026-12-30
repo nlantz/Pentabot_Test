@@ -120,7 +120,10 @@ translating and clears the correction on a deliberate low-speed turn.
 On 128 ten-movement routes without turns, mean ending heading error fell
 from 5.82° to 0.91°. On [100 routes with deliberate turns](ROUTES.md)
 it rose from 1.73° to 3.39°, even though all 100 routes met the driving
-gates. This experiment has no full held-out evaluation. Use
+gates. [Straight](STRAIGHT.md) preserved every development pass and
+failure. The [always-on version](ALWAYS.md) lost several turns.
+On the recorded key 2 drive, Straight brought the peak error down to
+2.20° and ended at +1.84°. This experiment has no full held-out evaluation. Use
 `./drive-spider` for the evaluated controller.
 
 ## Inspect successes and failures
@@ -130,6 +133,8 @@ gates. This experiment has no full held-out evaluation. Use
 ./drive-spider --replay mobility/replays/drive10-session-0-fail.json.gz
 ./drive-spider --replay mobility/replays/drive10-wall_drive-6-pass.json.gz
 ./drive-spider --replay mobility/replays/drive10-wall_drive-0-fail.json.gz
+./drive-spider --replay mobility/replays/drive10-human-key2.json.gz
+./drive-spider --replay mobility/replays/straight-human-key2.json.gz
 ```
 
 The [replay directory](replays) includes sideways walking, turning while
@@ -150,6 +155,9 @@ compare commands, skills, joint actions, positions and velocities.
 * [Development comparison](RESULTS.md), [primary final results](FINAL.md),
   [additional results](EXTRA.md), [physical measurements](PHYSICAL.md)
   and [all 9,504 per-trial records](trials.jsonl.gz).
+  [Re-simulation](RECHECK.md) reproduced every measurement for all
+  2,304 development trials. The [6,104 additional diagnostic records](studies.jsonl.gz)
+  remain separate.
 * [Wall impact and recovery](IMPACT.md), [keyboard jump checks](KEYS.md), [continuous stress drives](ENDURANCE.md),
   [ordered input changes](CIRCUITS.md) and [separate additional routes](ADDITIONAL.md).
   [Initial geometry checks](SPAWNS.md) found one invalid supplemental
