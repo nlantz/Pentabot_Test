@@ -20,6 +20,9 @@ def paired(g, p, v, omega, phase, strength):
         # pairs in opposite directions so alternate landings overlap.
         timing[near] = (phase + p["bridge"]) % 1.0
         timing = (timing + p["diagonal"] * (order == 3) - p["diagonal"] * (order == 4)) % 1.0
+    if "bank" in p:
+        outside = side * p["bank"]
+        timing = (timing + p["delay"] * outside) % 1.0
     duty = p["duty"]
     swing = np.clip((timing - duty) / (1 - duty), 0.0, 1.0)
     along = (duty * 0.5 - timing + swing) / p["freq"]
@@ -35,6 +38,9 @@ def paired(g, p, v, omega, phase, strength):
     delta[near] *= p["shorten"]
     down = p["height"] - lift * p["lift"]
     down[near] -= p["tuck"]
+    if "bank" in p:
+        delta *= (1.0 + p["outer"] * outside)[:, None]
+        down += p["lean"] * outside
     if "bounce_sin" in p:
         # Counter the vertical oscillation measured twice per cycle.
         down += p["bounce_sin"] * np.sin(4 * np.pi * phase) + p["bounce_cos"] * np.cos(

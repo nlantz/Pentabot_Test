@@ -119,7 +119,12 @@ class Stride:
         if "curve_params" in p:
             weight = abs(turn) * min(1.0, np.linalg.norm(v) / 0.18)
             p = {**p, **{k: p[k] + weight * dv for k, dv in p["curve_params"].items()}}
-        if "curvature" in p and abs(turn) > .001:
+        if "speed_turn" in p and ratio and turn:
+            # Fade out the slow arc correction as the paired supports take over.
+            for key, delta in p["speed_turn"].items():
+                p[key] = p.get(key, 0.0) + ratio * abs(turn) * (delta - p["curve_params"].get(key, 0.0))
+            p["bank"] = np.sign(turn)
+        if "curvature" in p and abs(turn) > 0.001:
             from .curvature import scale
 
             p = scale(p, v, turn, ratio)
@@ -220,7 +225,8 @@ class Stride:
             desired += ratio * (1.0 - mix) * (legs - desired)
         if "pressure" in p and ratio:
             from .pressure import distribute
-            desired+=distribute(self,p,samples,xy,down,sign,ratio*(1.-mix))
+
+            desired += distribute(self, p, samples, xy, down, sign, ratio * (1.0 - mix))
         if "oblique" in p and ratio:
             from .fan import reach
 
@@ -258,6 +264,7 @@ class Stride:
                 offset += (
                     (coeff[:, 0] @ np.cos(angle) + coeff[:, 1] @ np.sin(angle))
                     * abs(turn)
+                    * (1.0 - ratio if "speed_turn" in p else 1.0)
                     * min(1.0, np.linalg.norm(v) / 0.30)
                 )
             desired[::3] += np.clip(offset, -0.035, 0.035)
@@ -275,4 +282,8 @@ class Stride:
             from .ripple import correction
 
             target[::3] += correction(self, p["ripple"])
+        if "paired_ripple" in p and ratio:
+            from .ripple import correction
+
+            target[::3] += correction(self, p["paired_ripple"])
         return target

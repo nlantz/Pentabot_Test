@@ -21,7 +21,7 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
-            if "tripod" in driver.params and hasattr(g,"tripod") and not getattr(g,"finished",False):
+            if "tripod" in driver.params and hasattr(g, "tripod") and not getattr(g, "finished", False):
                 from .tripod import press
 
                 return press(driver, age, sign)
@@ -50,6 +50,14 @@ def thrust(driver):
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "momentum" in driver.params and size:
+        if age == 0:
+            driver.move_at_press = v
+            driver.from_run = np.linalg.norm(g.velocity[:2]) > 0.57
+        if getattr(driver, "from_run", False):
+            from .momentum import jump
+
+            return jump(driver, age, sign)
     if "strategy" in driver.params and not size:
         from .braking import select, execute
 
@@ -72,7 +80,7 @@ def thrust(driver):
             from .coast import stop_jump
 
             return stop_jump(driver, age, sign)
-    if "spring" in driver.params and size and np.linalg.norm(g.velocity) > .1:
+    if "spring" in driver.params and size and np.linalg.norm(g.velocity) > 0.1:
         from .spring import extend
 
         return extend(driver, age, sign, v)

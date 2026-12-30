@@ -726,3 +726,51 @@ or to simulation data beyond the same IMU, encoders and switches.
 python -m mobility.braking unify2 choose1 --workers 3 --batches 96
 python -m mobility.ripple ripple2 --kind medium/switch2 --workers 2 --trials 130 --generations 12 --patience 3 --seed 1758491
 ```
+
+## E30 · Selecting a brake from live measurements
+
+Choose1 learned from 6,144 driven starts and four responses per start in
+3,724 seconds. On the first 512 drivers reserved for early stopping, the best
+individual response gave 74.2% usable first departures. Some response worked
+in 94.9%. The model selected a working one in 85.9% (epoch 47). The 84 other
+training sessions gave 144/168 first departures of at least 60 ms, up from
+124 on Unify2. Complete live sessions passed 8/16 versus 5/16 on Gyro1.
+Try more samples and a comparison with three predictors using encoder-derived
+tip velocity, gap and joint lag. Select based on live outcomes. The approach
+is for a jump command without a stick deflection while already moving.
+
+## E31 · Changing the steering correction with speed
+
+Coverage1 retuned the low-speed curved stroke with Ripple1 applied. It stopped
+at the plateau rule after 28 generations. Covered passed 111/112 validation
+arc trials, missing one arc-to-straight, and 4/16 complete sessions. Drive1
+carries these corrections into Unify3. The additional fast arcs failed on
+both sides of the body, but the half turn and inverted slow arc, stop and
+reverse each passed 16/16. A fast approach, then stop, passed the stop
+segment 16/16 but never passed the entire case. Keep both gates. Race2
+gave .771 m/s with 25.91°/s yaw error on the recorded commands, and .908 m/s
+and .211 rad/s on 120 randomized straight runs without a sustained pass.
+48 multi-command routes gave .102 m/s mean tracking error and 5.07° mean
+absolute final heading error, compared with .099 and 5.68° without its
+PPO residual. Neither route result establishes reliable full speed.
+
+Hypothesis for Bank1 is that independently loading and phasing the inside
+and outside legs will reduce yaw excursions in fast curves. Ripple3 checks
+whether the small perturbation model can predict yaw with paired strides.
+Fastjump1 checks whether continuing the existing sweep can improve departure
+height. Measure both first and largest departures and keep all early losses
+in the actual score. The independent supplemental inputs were pinned at
+`44eda5c` before these experiments.
+
+```sh
+python -m mobility.coverage coverage1 --workers 3 --population 28 --trials 39 --generations 37 --patience 9 --seed 1136284
+python -m mobility.assemble_drive drive1 --base unify3 --arcs covered
+python -m mobility.benchmark drive1 --workers 4
+python -m mobility.extra drive1 --workers 2
+python -m mobility.extra original --workers 2
+python -m mobility.ripple ripple3 --kind pair/drive1 --workers 2 --trials 144 --generations 11 --patience 3 --seed 1761513
+python -m mobility.braking drive1 choose2 --batches 192 --workers 3
+python -m mobility.posture sense1 choose1
+python -m mobility.momentum fastjump1 --workers 3 --population 36 --trials 18 --generations 40 --patience 9 --seed 1142156
+python -m mobility.turning bank1 --workers 3 --population 44 --generations 46 --trials 22 --seed 1151862 --patience 9
+```

@@ -16,6 +16,21 @@ from .check import sustained
 def basis(g, mode):
     x, y, turn = g.velocity
     v = np.hypot(x, y)
+    if mode == "pair":
+        # Pair order is referenced to the most radial leg. Express
+        # the error in that frame, retaining a marker for L1.
+        u = np.asarray([x, y]) / max(0.01, v)
+        near = getattr(g, "spare", 0)
+        axial = g.radial[near] @ u
+        lateral = g.tangent[near] @ u
+        markers = np.zeros(5)
+        markers[-near] = 1.0
+        phase = np.arange(1, 7) * 2.0 * np.pi * g.phase
+        shape = np.r_[
+            1.0, axial, lateral * 4.0, axial * lateral * 4.0, 0.7 * markers, axial * 0.5 * markers
+        ]
+        gate = np.clip((v - 0.625) / 0.225, 0.0, 1.0) * max(0.0, 1.0 - abs(turn))
+        return gate * np.outer(shape, np.r_[np.cos(phase), np.sin(phase)]).ravel()
     if mode == "curve":
         weight = min(v / 0.265, 1.0) * min(1.0, abs(turn)) * np.clip((0.405 - v) / 0.045, 0.0, 1.0)
         speed = np.clip((v - 0.29) / 0.085, -1.5, 1.5)
@@ -67,6 +82,8 @@ def collect(job):
     prev = rng.uniform(-np.pi, np.pi)
     angle = rng.uniform(-np.pi, np.pi)
     speed = rng.uniform(0.17, 0.36) if mode == "curve" else rng.uniform(0.385, 0.562)
+    if mode == "pair":
+        speed = rng.choice([1.0, 1.0, 1.0, rng.uniform(0.77, 1.0)])
     yaw = rng.choice([-1.0, 1.0]) if mode == "curve" else 0.0
     duration = int(rng.integers(60, 79))
     warm = int(rng.integers(14, 48))
@@ -153,7 +170,7 @@ def train(args):
     base = settings(name)
     path = Path("runs/mobility/search") / args.name
     path.mkdir(parents=True, exist_ok=True)
-    coef = np.zeros((2 if mode == "curve" else 1, 72))
+    coef = np.zeros((2 if mode == "curve" else 1, 168 if mode == "pair" else 72))
     compile_backend()
     stagnation = 0
     with get_context("fork").Pool(args.workers, init) as pool:
@@ -167,6 +184,8 @@ def train(args):
             start = time.monotonic()
 
             def policy(z):
+                if mode == "pair":
+                    return dict(base, paired_ripple=dict(mode=mode, coef=z.tolist()))
                 return dict(base, ripple=dict(mode=mode, coef=z.tolist()))
 
             def batch(z, level):

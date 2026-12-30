@@ -49,6 +49,10 @@ def features(d):
 def select(d):
     net = d.params["strategy"]
     x = features(d)
+    if "ensemble" in net:
+        from .posture import infer
+
+        return int(np.argmax(infer(x[None, :], net)))
     x = np.clip((x - net["center"]) / net["scale"], -4.0, 4.0)
     for w, b in net["weights"][:-1]:
         x = np.tanh(np.asarray(w) @ x + b)

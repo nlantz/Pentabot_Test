@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json
+import numpy as np
 
 root = Path("runs/mobility")
 
@@ -50,6 +51,52 @@ plain weights. Score here is a fixed training probe and carries no benchmark cre
         print(
             f"| {path.parent.name} | {a['stage']} | {r[-1]['steps']} | {sum(x['seconds'] for x in r):.1f} | {a['initial']:.5f} | {a['best']:.5f} | {a['best_round']} | {r[-1]['score']:.5f} |"
         )
+
+    print(
+        """
+## Phase fits
+
+The response fits include one nominal run, one perturbed run, and four
+line-search updates per input. Trim uses 22 configurations per input.
+
+| Fit | Seed | Workers | Updates | Batch | Episodes | Seconds |
+|---|---:|---:|---:|---:|---:|---:|"""
+    )
+    for path in sorted((root / "search").iterdir()):
+        if not path.name.startswith(("trim", "ripple")):
+            continue
+        rows = [read(f) for f in sorted(path.glob("[0-9][0-9][0-9].json"))]
+        if rows:
+            a = rows[-1]["args"]
+            n = (22 if path.name.startswith("trim") else 6) * a["trials"] * len(rows)
+            print(
+                f"| {path.name} | {a['seed']} | {a['workers']} | {len(rows)} | {a['trials']} | {n} | {sum(row['seconds'] for row in rows):.1f} |"
+            )
+
+    print(
+        """
+## Brake selection
+
+Each driver is replayed through four possible responses, from the same
+initial spawn. Time covers the physical rollouts including concurrent load.
+The first 512 drivers per source provide a common model development set.
+
+| Run | Base | Drivers | Episodes | Seconds | Best single | Any brake |
+|---|---|---:|---:|---:|---:|---:|"""
+    )
+    for path in sorted((root / "choices").glob("*")):
+        times = 0.0
+        outcomes = []
+        for file in sorted(path.glob("[0-9][0-9][0-9].npz")):
+            with np.load(file) as row:
+                base = str(row["base"])
+                times += float(row["seconds"])
+                outcomes.append(row["y"] > 0)
+        if outcomes:
+            y = np.vstack(outcomes)
+            print(
+                f"| {path.name} | {base} | {len(y)} | {4*len(y)} | {times:.1f} | {y.mean(axis=0).max():.1%} | {y.any(axis=1).mean():.1%} |"
+            )
 
 
 if __name__ == "__main__":
