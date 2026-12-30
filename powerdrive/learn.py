@@ -56,7 +56,7 @@ def screen(p, key, i):
         and np.linalg.norm(speed[-1]) < 0.2
         and abs(r[-1, 4]) < 0.35
     )
-    if p.get("tracking_screen"):
+    if any(c.move) or c.yaw:
         stable = bool(
             floor[-1]
             and rate < 1
@@ -169,8 +169,11 @@ def wall_stats(r, floor, push):
 
 
 def sample(args):
-    p, key, i = args
+    p, key, i, *metrics = args
     try:
+        if metrics and metrics[0]=="takeoff":
+            from .launch_screen import measure
+            return measure(p,key,i)
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
@@ -188,6 +191,8 @@ def optimize(args):
     p = deepcopy(profile(recipe["parent"]))
     p.update(recipe.get("setup", {}))
     section = recipe["section"]
+    if "inherit" in recipe:
+        p[section]=deepcopy(p[recipe["inherit"]])
     g = p[section]
     g.update(recipe.get("initial", {}))
     names = list(recipe["ranges"])
@@ -209,6 +214,8 @@ def optimize(args):
     seconds = 0
     if cache.exists():
         prior, optimizer, rng, start, elite, seconds = pickle.loads(cache.read_bytes())
+        if prior.get("setup")=={"tracking_screen":True}:
+            del prior["setup"]
         assert prior == recipe
 
     def write(name, data):
@@ -223,7 +230,7 @@ def optimize(args):
         def evaluate(xs, n):
             trials = [(keys[i % len(keys)], int(rng.integers(100000))) for i in range(n)]
             scores = np.array(
-                pool.map(sample, [(candidate(x), key, i) for x in xs for key, i in trials], 1)
+                pool.map(sample, [(candidate(x), key, i, recipe.get("screen_type")) for x in xs for key, i in trials], 1)
             ).reshape(len(xs), n, -1)
             vals = (
                 scores[:, :, 0]

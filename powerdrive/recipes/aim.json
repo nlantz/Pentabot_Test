@@ -1,6 +1,5 @@
 {
  "parent":"burst15","section":"jump","seed":1482,"cases":["directional","landing_drive"],"population":18,"batch":6,"height":8,"screen":24,"bonus":4,
- "setup":{"tracking_screen":true},
  "ranges":{
    "voltage":[7.4,0.65,4,8],"kp":[120,15,72,190],"kd":[0.68,0.09,0.35,1.5],
    "burst":[0.79,0.055,0.44,0.96],"unfold":[0.24,0.065,0.05,0.5],"slope":[0.9,0.1,0.45,1],

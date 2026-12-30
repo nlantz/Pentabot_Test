@@ -137,3 +137,39 @@ voltage lifted the COM 0.865 m on train seed index 13 but consumed 213 J
 in the shortened screen and exceeded the smoothness threshold. Test
 an independently controlled second thrust tick and a timed free-flight
 tuck. Retain the 80 W mean and all other gates.
+
+## Vault
+
+Stopped aim1 at generation 21 (593 s) and compared five checkpoints
+on the same 100 train starts for each of directional and landing drive.
+The generation 5 checkpoint used in atlas scored 80 and 82. Generation
+20 scored 100 and 100. This matched the diagnosis in live simulation.
+Three of 16 directed launches in atlas showed upwards motion but no
+supported departure by the frozen clearance test. The dedicated launch
+search now penalizes these losses of contact and excessive pre-press
+wall impulse. Frozen pass criteria are unchanged.
+
+```sh
+python -m powerdrive.screen aim1/g0000 aim1/g0005 aim1/g0010 aim1/g0015 aim1/g0020 --cases directional landing_drive
+python -m powerdrive.combine vault atlas jump=altitude/g0015 aim=aim1/g0020:jump inverse=inverse1/g0020
+python -m powerdrive.evaluate vault --cases standing directional obstacle_standing inverted_jump landing_drive inverted_landing warm_inverted --workers 2
+python -m powerdrive.learn clean powerdrive/recipes/clean.json --workers 2 --generations 74
+python -m powerdrive.learn clean_inverse powerdrive/recipes/clean_inverse.json --workers 2 --generations 74
+python -m powerdrive.learn race1 powerdrive/recipes/race.json --workers 2 --generations 130
+```
+
+Altitude stopped after generation 25 (513 s), inverse1 after generation
+27 (682 s). All 16 standing trials with vault cleared between 1.003
+and 1.009 m at the lowest point of the robot. Mean COM rise was
+0.947 m and mean peak draw 5.42 kW. The first thrust uses a factor
+of 12, giving 30 Nm stall and 72 rad/s no-load, followed by much
+lower power. Directional jumping passed 16/16 at 633 mm COM rise.
+These are separate from crossing the obstacle.
+
+atlas improved live wall success to 7/16 and wall followed by driving
+to 9/16. The single-press, early and late checks each passed 16/16.
+In the nine regular failures, six showed a one-millisecond first flight.
+Other misses included one- and two-millisecond tip contact and landing
+before releasing the wall. The stride_push search was stopped after
+generation 30 (1174 s). The next experiment separates launch optimization
+from extension and recovery after the second press.

@@ -1,0 +1,69 @@
+"""Short-horizon training signal to isolate clean support-to-flight transitions."""
+
+import numpy as np
+from .plant import episode
+from .learn import first
+
+
+def measure(p, key, i):
+    buf = []
+    triggered = False
+    t = None
+    for _, cmd, s in episode(p, key, i):
+        if not triggered and cmd.jump:
+            triggered = True
+            t = len(buf) * 20
+            direction = s.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.array(cmd.move)
+            direction /= np.linalg.norm(direction)
+        buf.append(s.trace.copy())
+        if triggered and len(buf) * 20 >= t + 460:
+            break
+    r = np.vstack(buf)
+    floor = r[:, 6] == 0
+    k = t + first(floor[t - 1 : -1] & ~floor[t:] & (r[t:, 7] > 0), len(r) - t - 1)
+    z = k + first(floor[k:], len(r) - k)
+    air = r[k : max(k + 1, z)]
+    rise = max(0, air[:, 5].max() - r[k - 1, 5])
+    height = air[:, 7].max()
+    delta = r[t + 136, 10:12] - r[t, 10:12]
+    travel = direction @ delta
+    side = abs(direction[0] * delta[1] - direction[1] * delta[0])
+    tilt = np.arccos(np.clip(r[t : t + 165, 9].min(), 0, 1))
+    rate = r[t + 90 : t + 145, 15].mean()
+    depth = r[:, 1].max() * 1000
+    energy = r[:, 0].sum() * 0.001
+    early = (r[t : t + 132, 24:28].sum()) * 0.001
+    score = (
+        5 * min(1, (z - k) / 80)
+        + 2 * min(1, rise / 0.04)
+        + 1.5 * min(1, (z - k) / 250)
+        - 2 * tilt
+        - 0.28 * rate
+        - 2 * max(0, depth - 5.5)
+        - 0.7 * early
+        - 10 * side
+        - 20 * abs(travel - 0.022)
+        - 14 * max(0, rise - 0.17)
+        - 0.02 * max(0, energy - 55)
+    )
+    passed = z - k >= 60 and rise > 0.012 and k - t <= 160 and depth <= 6
+    return np.array(
+        [
+            score,
+            passed,
+            rise,
+            height,
+            z - k,
+            tilt,
+            travel,
+            depth,
+            side,
+            energy,
+            rate,
+            early,
+            k - t,
+            0,
+            0,
+        ],
+        float,
+    )
