@@ -334,3 +334,53 @@ python -m mobility.planting approach2 --workers 2 --population 28 --trials 15 --
 python -m mobility.pulse hop8 --workers 3 --trials 20 --population 30 --generations 44 --patience 9
 python -m mobility.check puppet8 --count 36 --workers 2 --cases arc reverse change stop turn_arc arc_turn idle_arc arc_straight inverted
 ```
+
+## E15 · Full baseline, command authority and speed
+
+Original completed all 864 validation episodes, passing idle and recovery in
+16/16 and failing every other movement on every trial. The early Puppet3
+controller completed 22 categories at 16/16 including all eight walk headings,
+standing jumps, stopping and turning. The first three trials per category
+of Puppet8 passed 37 categories. See DEVELOPMENT.md for individual counts.
+
+Cross1 reached .926 m/s forward on 36 randomized heading requests with .356 rad/s
+yaw, 407 ms unsupported and no sustained runs. It did worse on both rotation
+and contact time than support1. Reject that variant. Mid1 reached 8/16 live
+analog passes and still 0/16 runs. The two most promising options are mid1 for
+intermediate speeds and support1 for full-speed movement. Test them together.
+To reduce speed demands on individual actuators, also test orienting all five
+legs obliquely, including the one closest to the stick direction (fan1).
+
+Test another PPO action representation. A shared 48/32 network produces three
+filtered offsets per leg. Each leg sees encoders, angular velocity and down
+direction, commanded movement in its local frame, tip switch, phase, contact and
+IMU history and its own last offsets. The critic receives the entire concatenation.
+Use 1024-tick rollouts, batch 128, 5 epochs, 0.00045 learning rate and stop after
+12 fixed training checks without a gain of .0005. Verify each plain export against
+the PyTorch actor. Checkpoints and results live in runs/mobility/ppo/legs1.
+
+## E16 · Hold, press and landing
+
+Start1 begins shoulder sweeps from existing loaded feet while the knee reversal
+finishes. The 80 inverted walking probes all sustained tracking and averaged
+38 ms to initial response. Hop8 shapes four separate pitch and knee increments.
+Its physical validation passed 15/16 directional inputs and 16/16 landing-drive.
+One departure at 84 ms lasted only 1 ms. First-flight duration and rise on 80
+development probes succeeded 76 times for directional and 79 for landing-drive.
+Combining approach2 with the paired stance raised wall flight duration passes
+from 38 to 44 of 60. Only 7 of those 60 generated adequate push work during
+the first flight. Running starts still suffer early takeoff gaps. Try sensing
+a front-only reach when one foot meets the wall before the others leave the
+floor. Do not energize a wall push without a fresh edge. For held commands,
+regulate extension based on measured toe position and the contact switch
+instead of always setting full span.
+
+```sh
+python -m mobility.compliance corner2 --workers 2 --population 26 --generations 26 --trials 16 --patience 7
+python -m mobility.fan fan1 --population 44 --workers 3 --trials 12 --generations 56 --patience 10
+python -m mobility.train_shared supported legs1
+python -m mobility.rebound wall2 --workers 3 --population 32 --trials 24 --generations 30 --patience 8
+python -m mobility.firststep start1 --workers 2 --population 16 --trials 16 --generations 19 --patience 6
+python -m mobility.compose puppet9 --speed support1 --middle mid1 --pulse hop8 --start start1 --planting approach2
+python -m mobility.benchmark puppet9 --workers 3
+```

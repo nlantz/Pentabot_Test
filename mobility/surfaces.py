@@ -66,7 +66,7 @@ def contacts(p, key, i):
             depth=plant.summary[1],
             wall_command=np.sum(active == "wall"),
         )
-    a, b = longest(air & both & (active == key))
+    a, b = longest(air & both & (active == key.removeprefix("jump_")))
     x, y = longest(air & (force[:, ::2] > 0).any(axis=1) & (force[:, 1::2] > 0).any(axis=1))
     return dict(
         duration=b - a,

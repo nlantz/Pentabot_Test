@@ -64,6 +64,11 @@ class Puppet(Controller):
 
         self.gait = Stride(w, params)
         self.initial = True
+        self.shared = None
+        if "shared" in params:
+            from .shared import LocalActor
+
+            self.shared = LocalActor(params["shared"])
         self.residual = None
         if "ppo" in params:
             from .residual import Residual
@@ -96,7 +101,10 @@ class Puppet(Controller):
             if self.active == "drive":
                 if self.residual:
                     obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
+                offset = self.shared.adjust(self) if self.shared else None
                 target = self.gait.target(self.move, self.yaw, self.samples)
+                if offset is not None:
+                    target += offset
                 if self.residual:
                     mix = np.clip((np.linalg.norm(self.move) - 0.36) / 0.25, 0, 1)
                     target += mix * 2.0 * self.residual.act(obs)

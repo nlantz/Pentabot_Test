@@ -30,10 +30,24 @@ class Stride:
         imu = samples["imu"]["value"]
         sign = 1 if imu[2] <= 0 else -1
         self.ticks += 1
+        start_offset = None
         if sign < 0 and p.get("flip"):
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
+            if "start" in p:
+                a = p["start"]
+                knee = np.mean(q[:, 2])
+                if knee > -a["handoff"] and any(move) and any(samples["switches"]["value"]):
+                    # Loaded tips can begin sweeping through shoulder yaw while
+                    # the other axes finish reversing the knees.
+                    sweep = (self.tangent @ move + yaw * 0.28) * PERIOD * a["gain"] / 0.27
+                    self.early_yaw = np.clip(
+                        getattr(self, "early_yaw", 0.0) - sweep, -a["width"], a["width"]
+                    )
+                elif hasattr(self, "early_yaw"):
+                    self.early_yaw *= a["decay"]
+                start_offset = getattr(self, "early_yaw", None)
             if np.mean(q[:, 2]) > p.get("roll_release", -0.97):
                 if "pivot" in p:
                     from .pivot import turn_over
@@ -41,12 +55,15 @@ class Stride:
                     return turn_over(self, q, p["pivot"])
                 k = q[:, 2] - 0.12
                 hip = np.maximum(-0.46, -np.arcsin(0.31 / np.cos(k * 0.5)) - k * 0.5)
-                return np.stack((k * 0.0, hip, k - p.get("roll_speed", 0)), axis=1).ravel()
+                shoulder = k * 0.0 if start_offset is None else start_offset
+                return np.stack((shoulder, hip, k - p.get("roll_speed", 0)), axis=1).ravel()
         command = np.array([*move, yaw])
         self.velocity += p.get("filter", 0.4) * (command - self.velocity)
         v = self.velocity[:2]
         turn = self.velocity[2]
         strength = np.linalg.norm(v) + abs(turn) * 0.25
+        ratio = 0.0
+        mix = 0.0
         if "fast" in p:
             ratio = np.clip((np.linalg.norm(v) - 0.365) / 0.29, 0, 1)
             p = {**p, **{key: ratio * x + (1 - ratio) * p.get(key, x) for key, x in p["fast"].items()}}
@@ -59,7 +76,9 @@ class Stride:
             mix = min(1.0, (speed - 0.365) / 0.09, max(0.0, (0.735 - speed) / 0.13))
             if mix:
                 mid = p["middle"]
-                p.update({k: p[k] + mix * (x - p[k]) for k, x in mid["gait"].items()})
+                for k, x in mid["gait"].items():
+                    current = p.get(k, 0.125 if k == "stride" else 0.0)
+                    p[k] = current + mix * (x - current)
                 p["balance"] += mix * (np.asarray(mid["balance"]) - p["balance"])
         if "walk_params" in p:
             weight = max(0.0, 1.0 - abs(turn)) * min(1.0, np.linalg.norm(v) / 0.20) * (1.0 - ratio)
@@ -144,9 +163,14 @@ class Stride:
             from .trot import paired
 
             next_xy, next_down = paired(self, p, v, omega, phase[0], strength)
-            xy += ratio * (next_xy - xy)
-            down += ratio * (next_down - down)
+            xy += ratio * (1.0 - mix) * (next_xy - xy)
+            down += ratio * (1.0 - mix) * (next_down - down)
         desired = self.ik(xy, down, sign)
+        if "oblique" in p and ratio:
+            from .fan import reach
+
+            legs = reach(self, p, v, omega, phase, sign)
+            desired += ratio * (legs - desired)
         if "orient" in p and ratio:
             from .transverse import sweep
 
@@ -182,6 +206,9 @@ class Stride:
                     * min(1.0, np.linalg.norm(v) / 0.30)
                 )
             desired[::3] += np.clip(offset, -0.035, 0.035)
+        if start_offset is not None:
+            mix = np.clip((np.mean(q[:, 2]) + 1.25) / 0.72, 0.0, 1.0)
+            desired[::3] = desired[::3] * (1.0 - mix) + start_offset * mix
         delta = 0 if self.prev is None else desired - self.prev
         self.prev = desired
         return desired + p.get("feed", 0.0) * delta

@@ -46,9 +46,16 @@ def command(d, cmd, sensors):
     in_air = previous in ("launch", "flight", "wall")
     if in_air and 0.04 <= age < cfg["launch_s"] + cfg["flight_s"] and not d.support:
         d.airborne = True
-    facing = (d.gait.radial @ unit(d.direction)) > 0.4
+    recoil = d.params.get("rebound")
+    facing = (d.gait.radial @ unit(d.direction)) > (recoil["facing"] if recoil else 0.4)
     front_only = bool(d.support and np.any(facing & contact) and not np.any(~facing & contact))
     manual = d.params.get("manual", False)
+    if recoil and previous == "launch" and front_only and age >= recoil["begin"]:
+        # A toe can meet the wall before the last ground toe leaves it.
+        # This permits a driver-requested push without requiring a gap
+        # in all five switches. It cannot itself request a push.
+        d.airborne = True
+        d.touched = True
     if manual and previous == "flight" and d.support:
         d.touched = True
     if cmd.jump:
@@ -60,7 +67,9 @@ def command(d, cmd, sensors):
                 and (front_only or (manual and not d.support and not d.touched))
                 and age >= 0.06
                 and d.pushed < d.jumped
-                and previous == "flight"
+                and (
+                    previous == "flight" or (recoil and previous == "launch" and age >= recoil["begin"])
+                )
             ):
                 d.pushed = d.time
                 record("wall")
@@ -104,6 +113,8 @@ def reach(d):
     down = d.params["height"]
     if d.params.get("manual") and d.active in ("brace", "climb"):
         return hold(d, sign)
+    if "rebound" in d.params and any(d.direction):
+        return front_reach(d, sign)
     if d.active == "wall" or (d.params.get("manual") and d.time - d.pushed < d.config["push_s"]):
         direction = unit(d.direction)
         front = np.maximum(0.0, g.radial @ direction)
@@ -161,6 +172,10 @@ def hold(d, sign):
     a = cfg["opening"]
     bearings = direction * np.cos(a) + np.array([-1.0, 1.0])[:, None] * tangent * np.sin(a)
     legs = np.argmax(bearings @ g.radial.T, axis=1)
+    if "grip" in d.params:
+        from .compliance import brace
+
+        return brace(d, legs, bearings, sign)
     xy = d.params["radius"] * g.radial
     down = np.full(5, d.params["height"])
     contact = np.asarray(d.samples["switches"]["value"]) > 0.5
@@ -177,4 +192,26 @@ def hold(d, sign):
     down += d.held_depth * (cfg["fold"] - down)
     xy[legs] = cfg["spread"] * bearings
     down[legs] = cfg["wall_height"] + d.climb_stroke
+    return g.ik(xy, down, sign)
+
+
+def front_reach(d, sign):
+    g = d.gait
+    p = d.params["rebound"]
+    # Only the second edge enables a thrust. After that attempt the
+    # front legs return toward neutral as contact is released.
+    pressed = d.pushed >= d.jumped
+    push = pressed and d.time - d.pushed < d.config["push_s"]
+    direction = unit(d.direction)
+    forward = np.maximum(0.0, g.radial @ direction)
+    selected = forward > p["facing"]
+    length = p["push"] if push else p["reach"] if not pressed else 0.0
+    r = d.params["radius"]
+    xy = r * g.radial + forward[:, None] * length * direction
+    if length:
+        align = p["align"] * (direction - g.radial) * r
+        xy[selected] += align[selected]
+    down = np.full(5, p["hips"])
+    if length:
+        down[selected] = p["slope"] if push else p["high"]
     return g.ik(xy, down, sign)
