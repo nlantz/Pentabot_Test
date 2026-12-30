@@ -1,0 +1,103 @@
+"""Pair diagonal supports and vary their stride continuously with driver input."""
+
+import numpy as np
+from mobility.trot import paired
+from mobility.check import sustained
+from .plant import episode
+
+
+def stride(d, p):
+    g = d.gait
+    imu = d.samples["imu"]["value"]
+    if imu[2] > 0 and np.mean(d.samples["encoders"]["value"][2:15:3]) > -0.97:
+        d.power(1)
+        from mobility.pilot import Puppet
+
+        return Puppet.apply(d, {})
+    if not getattr(d, "racing", False):
+        d.racing = True
+        d.prev_run = None
+        d.rate = 0.0
+        d.error = 0.0
+    d.power(p["voltage"], p["kp"], p["kd"])
+    d.reaching = False
+    goal = np.array([*d.input.move, d.input.yaw])
+    shift = goal - g.velocity
+    g.velocity += shift * min(p["filter"], p["accel"] / max(1e-6, np.linalg.norm(shift[:2])))
+    v = g.velocity[:2]
+    if np.linalg.norm(v) < 1.0e-6:
+        v = 0.001 * np.array(d.input.move)
+    error = g.velocity[2] - imu[5]
+    d.rate += p["smooth"] * (error - d.rate)
+    d.error = np.clip(0.95 * d.error + p["ki"] * error, -0.5, 0.5)
+    omega = p["gyro"] * d.rate + d.error + g.velocity[2]
+    xy, z = paired(g, p, v, omega, g.phase, np.linalg.norm(v))
+    g.phase = (g.phase + 0.02 * p["freq"]) % 1
+    q = g.ik(xy, z, 1 if imu[2] < 0 else -1)
+    target = q if d.prev_run is None else q + p["feed"] * (q - d.prev_run)
+    d.prev_run = q
+    desired = np.clip(target, *d.limits.T)
+    d.previous = np.clip((desired - d.reference) / d.config["slew"], -1.0, 1.0)
+    return d.previous.copy()
+
+
+def measure(p, key, i):
+    poses = []
+    data = []
+    for name, c, s in episode(p, key, i):
+        if name == "settle":
+            continue
+        poses.append(s.w.data.qpos[7:].copy())
+        data.append(s.trace.copy())
+    r = np.vstack(data)
+    direction = np.asarray(c.move)
+    target = 2 * np.linalg.norm(direction)
+    unit = direction / np.linalg.norm(direction)
+    forward = r[:, 2:4] @ unit
+    yaw = np.abs(r[:, 4])
+    lateral = np.abs(r[:, 2:4] @ [-unit[1], unit[0]])
+    error = abs(forward - target)
+    ground = (r[:, 6] == 0) & (r[:, 18] == 0)
+    good = (yaw <= 0.35) & (lateral <= 0.18) & (error <= 0.2) & ground
+    n = sustained(good)
+    w = r[:, 0].mean()
+    jerk = np.sqrt(np.mean(np.diff(poses, n=2, axis=0) ** 2))
+    depth = r[:, 1].max() * 1000
+    a = slice(425, None)
+    mean = np.mean(forward[a])
+    spin = yaw[a].mean()
+    side = lateral[a].mean()
+    air = 1 - ground[a].mean()
+    wobble = r[a, 15].mean()
+    score = 10 * mean - 11 * error[a].mean() - 3 * spin - 4 * side - 2 * air - 1.25 * wobble
+    score += 5 * good[a].mean() + 0.01 * min(500, n)
+    score -= 0.035 * max(0, w - 80) + 55 * max(0, jerk - 0.085) + 0.6 * max(0, depth - 5.5)
+    passed = (
+        n >= 500
+        and abs(mean - target) <= 0.2
+        and spin <= 0.23
+        and side <= 0.085
+        and w < 80
+        and jerk < 0.085
+        and depth < 6
+    )
+    return np.array(
+        [
+            score,
+            passed,
+            mean,
+            side,
+            spin,
+            n,
+            good[a].mean(),
+            depth,
+            jerk,
+            w,
+            air,
+            wobble,
+            forward[-100:].mean(),
+            forward.max(),
+            r[:, 0].max(),
+        ],
+        float,
+    )

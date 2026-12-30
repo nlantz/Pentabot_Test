@@ -27,6 +27,8 @@ def screen(p, key, i):
     for stage, c, sim in episode(p, key, i):
         if c.jump and t is None:
             t = time
+            direction = sim.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.asarray(c.move)
+            direction = direction / max(np.linalg.norm(direction), 1e-8)
         samples.append(sim.trace.copy())
         history.append(sim.w.data.qpos[7:].copy())
         push.append(sim.d.active == "wall")
@@ -54,6 +56,14 @@ def screen(p, key, i):
         and np.linalg.norm(speed[-1]) < 0.2
         and abs(r[-1, 4]) < 0.35
     )
+    if p.get("tracking_screen"):
+        stable = bool(
+            floor[-1]
+            and rate < 1
+            and np.abs(r[-1, 14]) < 0.25
+            and np.linalg.norm(speed[-1] - 2 * np.asarray(c.move)) < 0.2
+            and abs(r[-1, 4] - c.yaw) < 0.35
+        )
     safety = (
         max(0, depth * 1000 - 5.4) * 0.7
         + max(0, jerk - 0.08) * 50
@@ -91,8 +101,22 @@ def screen(p, key, i):
         passed = bool(
             z - k >= 60 and stable and wall[1] and depth < 0.006 and jerk < 0.085 and energy < 184
         )
-    elif "directional" in key or "walking" in key:
-        score += 3 * min(1, slip / 0.09)
+    elif key in (
+        "directional",
+        "inverted_directional",
+        "walking_jump",
+        "arc_jump",
+        "running",
+        "landing_drive",
+        "run_landing",
+        "inverted_landing",
+    ):
+        delta = r[max(k, z - 1), 10:12] - r[t, 10:12]
+        along = direction @ delta
+        side = abs(direction[0] * delta[1] - direction[1] * delta[0])
+        score += 3 * np.clip(along / 0.20, -1, 1) - 6 * side
+        passed &= bool(along >= 0.008 and side < 0.4)
+        slip = along
     return np.array(
         [
             score,
@@ -123,11 +147,8 @@ def wall_stats(r, floor, push):
         mask = ok & (f > 0)
         if not mask.any():
             continue
-        a, b = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)[
-            np.argmax(
-                np.diff(np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2), axis=1)
-            )
-        ]
+        spans = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
+        a, b = spans[np.argmax(spans[:, 1] - spans[:, 0])]
         release = b + first(f[b:] <= 0, len(f) - b - 1)
         out = (1 if w >= 2 else -1) * r[release, 12 + w % 2]
         impulse = f[a:b].sum() / 1000
@@ -150,6 +171,10 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i = args
     try:
+        if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
+            from .run import measure
+
+            return measure(p, key, i)
         return screen(p, key, i)
     except FloatingPointError:
         return np.array([-60] + [0] * 14, float)

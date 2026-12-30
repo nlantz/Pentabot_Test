@@ -85,3 +85,24 @@ before extension with direct extension while in motion. The estimate
 of flight starts at the first physical departure in both training and
 validation. Very short gaps during the transition from a stride to
 a jump have been the primary failure in early trials.
+
+The 900 W supply-only comparison used 2,500.9 worker seconds. Neither
+approach speed nor the principal jump pass counts improved. burst0 used
+220.1 worker seconds for 32 live trials. Standing passed 15/16 at 254 mm
+mean first-flight rise, compared with 10 mm before. Directional jumps
+regressed from 16/16 to 1/16. Reject this as a general controller.
+burst15 exports burst1/g0015 as a starting point for separate steering
+optimization. Signed forward displacement and lateral error matter for
+steering. Match landing velocity to the current command.
+
+## Faster gaits
+
+Use the previous diagonal support planner with a new frequency,
+voltage, PD gains, acceleration ramp and gyro feedback. The first
+untuned upright sprint reached 2.06 m/s but only 38 ms continuous
+tracking. The inverted trial struggled to transition out of the folded
+stance. Search on randomized sprints and validate on the original
+long runs too. Fast gait logs replace jump metrics after proxy success
+with speed, lateral error, yaw error, sustained ms, tracking fraction,
+depth mm, smoothness, watts, airborne fraction, wobble, final 100 ms
+speed, peak speed and peak watts.

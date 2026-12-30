@@ -98,6 +98,11 @@ class Powered(Puppet):
 
     def apply(self, outputs):
         if not self.maneuver:
+            if self.active == "drive" and "race" in self.p and np.linalg.norm(self.input.move) > 0.52:
+                from .run import stride
+
+                return stride(self, self.p["race"])
+            self.racing = False
             self.power(1)
             return super().apply(outputs)
         j = self.j
