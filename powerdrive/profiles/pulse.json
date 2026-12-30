@@ -1,0 +1,5 @@
+{
+ "policy":"pulse", "watts":1500, "voltage":4,
+ "jump":{"kp":80,"kd":0.75,"prep":4,"release":0.14,"span":0.24,"crouch":0.075,"end":0.20,"depth":0.245,"sweep":0.035,"bias":0,"rest":0.249,"catch":0.10,"lift":0.04,"reach":0.04,"push":0.11},
+ "inverse":{"kp":80,"kd":0.75,"prep":4,"release":0.14,"span":0.24,"crouch":0.16,"end":0.20,"depth":0.245,"sweep":0.035,"bias":0,"rest":0.249,"catch":0.16,"lift":0.04,"reach":0.04,"push":0.11}
+}

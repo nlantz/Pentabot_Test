@@ -1,0 +1,66 @@
+import numpy as np
+import pytest
+from powerdrive.model import game, profile, robot, physical
+from powerdrive.plant import Plant
+from powerdrive.scenarios import CASES, STOCK, SPEED, schedule, seed_for
+from workbench.driver import Command
+
+
+def test_frozen_goals_and_disjoint_population():
+    assert len(set(CASES)) == len(CASES) == 78
+    assert SPEED == 2
+    p = profile("pulse")
+    s = robot(p)
+    assert s["robot"] == STOCK["robot"] and s["arena"] == STOCK["arena"]
+    assert STOCK["targets"]["drive"]["speed"] == 1
+    assert s["targets"]["drive"]["speed"] == 2
+    assert s["sensing"] == STOCK["sensing"]
+    ranges = sorted(
+        (seed_for(split, k, 0), seed_for(split, k, n - 1))
+        for k in CASES
+        for split, n in [("validation", 16), ("train", 100000), ("final", 100)]
+    )
+    assert all(a[1] < b[0] for a, b in zip(ranges, ranges[1:]))
+    for k, expected in [
+        ("run", 2.0),
+        ("sprint", 2.0),
+        ("meter", 1.0),
+        ("walk0", 0.30),
+        ("inverted", 0.30),
+    ]:
+        c = Command(0, **schedule(s, k, 100)[2][1][-1])
+        assert np.linalg.norm(physical(c, 2).move) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("name", ["stock", "pulse"])
+def test_training_matches_live(name):
+    p = profile(name)
+    sim = Plant(p, "empty")
+    sim.reset(p, seed=42)
+    g = game(p)
+    energy = 0.0
+    for i in range(46):
+        cmd = Command(0.02 * i, (0.135, 0.05), jump=i in (16, 25))
+        sim.act(cmd)
+        g.tick(cmd)
+        energy += sim.trace[:, 0].sum() * 0.001
+        np.testing.assert_allclose(sim.w.data.qpos, g.world.data.qpos, rtol=0, atol=1e-10)
+        np.testing.assert_allclose(sim.w.sensors.vector(), g.world.sensors.vector(), atol=1e-7)
+        assert sim.d.active == g.driver.active
+        assert sim.trace[-1, 7] == pytest.approx(g.world.clearance())
+        assert sim.trace[-1, 18] == 0 or sim.trace[-1, 1] > 0
+    assert g.world.bus.report()["electrical_J"] == pytest.approx(energy)
+    assert g.world.bus.report()["W_peak"] <= p["watts"] + 1e-8
+
+
+def test_single_press_cannot_push_or_hold():
+    p = profile("pulse")
+    s = Plant(p, "empty")
+    s.reset(p, xy=(2.158, 0))
+    active = set()
+    for i in range(60):
+        s.act(Command(i * 0.02, (0.145, 0), jump=i == 17))
+        active.add(s.d.active)
+        assert set(s.d.samples) == {"encoders", "switches", "imu"}
+    assert active == {"drive", "launch", "flight"}
+    assert s.d.active == "drive"

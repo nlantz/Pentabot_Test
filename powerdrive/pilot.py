@@ -1,0 +1,169 @@
+"""A user-triggered launch, free flight and second-press push on top of Drive10."""
+
+import numpy as np
+from mobility.pilot import Puppet, settings
+from mobility.maneuver import unit
+from .model import physical, servo
+
+
+class Powered(Puppet):
+    def __init__(self, w, p):
+        super().__init__(w, settings("drive10"))
+        self.p = p
+        self.config = dict(self.config, slew=0.12)
+        self.bus_cfg = w.bus.cfg
+        self.boost = False
+        self.maneuver = False
+        self.power(1)
+
+    def power(self, v, kp=35, kd=0.65):
+        if not 1 <= v <= self.p["voltage"]:
+            raise ValueError("outside configured drive voltage")
+        for k, x in dict(servo(v), kp=kp, kv=kd).items():
+            self.bus_cfg[k].fill(x)
+        self.config["slew"] = 0.12 * v
+        self.scale = v / self.p["voltage"]
+
+    def request(self, cmd, sensors):
+        self.input = physical(cmd, 2)
+        cmd = physical(cmd)
+        if cmd.cancel or cmd.climb or cmd.brace:
+            self.maneuver = False
+        if not self.maneuver:
+            obs = super().request(cmd, sensors)
+            if self.active != "launch" or self.jumped != cmd.t:
+                return obs
+            self.sign = 1 if self.samples["imu"]["value"][2] <= 0 else -1
+            self.inverted = self.sign < 0 and not getattr(self.gait, "stood_up", False)
+            self.bearing = unit(cmd.move)
+            self.motion = float(np.linalg.norm(self.gait.velocity[:2]))
+            self.speed = float(np.linalg.norm(self.input.move))
+            self.front = self.gait.radial @ self.bearing
+            self.j = self.p.get("inverse", self.p["jump"]) if self.inverted else self.p["jump"]
+            if self.motion > 0.075 and any(self.bearing):
+                self.j = self.p.get("inverted_mobile" if self.inverted else "mobile", self.j)
+            elif any(self.bearing):
+                self.j = self.p.get("inverted_aim" if self.inverted else "aim", self.j)
+            self.maneuver = True
+            self.touched = False
+            self.base = self.reference.copy()
+            return obs
+
+        self.samples = {
+            k: v for k, v in sensors.inspect().items() if k in ("encoders", "imu", "switches")
+        }
+        contact = np.array(self.samples["switches"]["value"]) > 0.5
+        self.support = bool(contact.any())
+        self.move = np.asarray(cmd.move)
+        self.yaw = cmd.yaw
+        self.time = self.last_time = cmd.t
+        self.reason = ""
+        old = self.active
+        age = cmd.t - self.jumped
+        front_only = self.support and not np.any(contact & (self.front < 0.32))
+        if age >= 0.04 - 1e-8 and (not self.support or (age >= self.j["release"] and front_only)):
+            self.airborne = True
+        if self.airborne and self.support:
+            self.touched = True
+        landed = self.airborne and self.support and not front_only
+        if cmd.jump:
+            if (
+                age >= 0.06 - 1e-8
+                and any(self.bearing)
+                and self.pushed < self.jumped
+                and not landed
+                and age < self.config["flight_s"]
+            ):
+                self.pushed = cmd.t
+                self.history.append(dict(t=cmd.t, skill="wall", status="accepted"))
+            else:
+                self.reason = "requires a fresh directed jump in flight"
+                self.history.append(dict(t=cmd.t, skill="wall", status="rejected", reason=self.reason))
+        if landed or age >= self.config["launch_s"] + self.config["flight_s"]:
+            self.maneuver = False
+            self.gait.velocity.fill(0)
+            self.gait.prev = None
+            self.gait.bias = 0.0
+            self.gait.phase = 0.0
+            self.active = "drive"
+            self.history.append(dict(t=cmd.t, skill=old, status="returned", elapsed=age))
+        elif self.airborne and cmd.t - self.pushed < self.config["push_s"] - 1e-8:
+            self.active = "wall"
+        elif self.airborne or age >= self.config["launch_s"] - 1e-8:
+            self.active = "flight"
+        else:
+            self.active = "launch"
+        if old != self.active:
+            self.history.append(dict(t=cmd.t, skill=self.active, status="active", ended=old))
+        return np.empty(0)
+
+    def apply(self, outputs):
+        if not self.maneuver:
+            self.power(1)
+            return super().apply(outputs)
+        j = self.j
+        self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
+        if "wind" in j:
+            tick = round((self.time - self.jumped) / 0.02)
+            if tick < j["prep"] and "soft" in j:
+                self.power(j["soft"])
+            elif self.active == "wall" and "kick" in j:
+                self.power(j["kick"], j["stiff"], 0.65)
+            elif self.active == "flight" and "return" in j:
+                self.power(j["return"], j["stiff"], 0.65)
+        self.reaching = self.active == "flight" and not self.touched
+        target = self.jump()
+        desired = np.clip(target, *self.limits.T)
+        self.previous = np.clip((desired - self.reference) / self.config["slew"], -1, 1)
+        return self.previous.copy()
+
+    def joint_change(self, action, driving):
+        return super().joint_change(action, driving) * self.scale
+
+    def pose(self, xy, down):
+        q = self.gait.ik(xy, down, self.sign)
+        if self.inverted:
+            q[1::3] += q[2::3]
+            q[2::3] *= -1
+        return q
+
+    def jump(self):
+        j = self.j
+        tick = round((self.time - self.jumped) / 0.02)
+        radial = self.gait.radial
+        v = self.bearing
+        amount = min(self.speed / 0.5, 1.0)
+        if self.active == "launch" and "wind" in j:
+            # Blend the loading stroke with the current reference so the feet
+            # continue carrying load during the transition out of a gait.
+            base = self.pose(j["span"] * radial + v * amount * j.get("preload", 0), j["crouch"])
+            delta = (
+                self.pose(
+                    j["end"] * radial - v * amount * j["sweep"],
+                    j["depth"] + amount * j["bias"] * self.front,
+                )
+                - base
+            )
+            if tick < j["prep"]:
+                return self.base + (base - self.base) * min(1, (tick + 1) / j["wind"])
+            first = tick - j["prep"]
+            if first < 2:
+                return base + delta * np.tile([j["yawstep"], j["pitchstep"], j["kneestep"]], 5) * (
+                    1 + first * j["ramp"]
+                )
+            return base + delta
+        if self.active == "launch":
+            prep = j["prep"]
+            if tick < prep:
+                return self.pose(j["span"] * radial + v * j.get("preload", 0) * amount, j["crouch"])
+            return self.pose(
+                j["end"] * radial - v * amount * j["sweep"],
+                j["depth"] + amount * j["bias"] * self.front,
+            )
+        f = np.maximum(0.0, self.front)
+        push = self.active == "wall"
+        length = j["push"] if push else j["reach"] if self.pushed < self.jumped else 0.0
+        xy = j["rest"] * radial + length * f[:, None] * v
+        if "align" in j:
+            xy += j["align"] * f[:, None] * (v - radial)
+        return self.pose(xy, j["catch"] - f * (j.get("high", j["lift"]) if push else j["lift"]))

@@ -1,0 +1,244 @@
+"""Search the servo trajectory using only train seeds. Resume at generation boundaries."""
+
+import argparse
+from copy import deepcopy
+import json
+from multiprocessing import get_context
+from pathlib import Path
+import pickle
+from time import monotonic
+import numpy as np
+from cmaes import CMA
+from .model import profile
+from .plant import episode, backend
+
+
+def first(mask, default):
+    k = np.flatnonzero(mask)
+    return int(k[0]) if len(k) else default
+
+
+def screen(p, key, i):
+    samples = []
+    history = []
+    push = []
+    t = None
+    time = 0
+    for stage, c, sim in episode(p, key, i):
+        if c.jump and t is None:
+            t = time
+        samples.append(sim.trace.copy())
+        history.append(sim.w.data.qpos[7:].copy())
+        push.append(sim.d.active == "wall")
+        time += 20
+        if t and time >= t + 1280:
+            break
+    r = np.vstack(samples)
+    floor = r[:, 6] == 0
+    k = t + first(floor[t - 1 : -1] & ~floor[t:] & (r[t:, 7] > 0), len(r) - t - 1)
+    z = k + first(floor[k:], len(r) - k)
+    air = r[k : max(k + 1, z)]
+    rise = max(0, air[:, 5].max() - r[k - 1, 5])
+    height = air[:, 7].max()
+    speed = r[t:, 2:4]
+    slip = np.linalg.norm(r[max(k, z - 1), 10:12] - r[t, 10:12])
+    tilt = np.arccos(np.clip(air[:, 9].min(), 0, 1))
+    rate = r[-80:, 15].mean()
+    depth = r[:, 1].max()
+    jerk = np.sqrt(np.sum(np.diff(np.array(history), n=2, axis=0) ** 2) / (15 * 110))
+    energy = r[:, 0].sum() * 0.001
+    stable = bool(
+        floor[-1]
+        and rate < 0.8
+        and np.abs(r[-1, 14]) < 0.25
+        and np.linalg.norm(speed[-1]) < 0.2
+        and abs(r[-1, 4]) < 0.35
+    )
+    safety = (
+        max(0, depth * 1000 - 5.4) * 0.7
+        + max(0, jerk - 0.08) * 50
+        + max(0, energy - 150) * 0.018
+        + int(r[:, 8].max() > 1.214) * 3
+    )
+    bad = bool(np.any(r[k:, 18]))
+    score = (
+        4 * min(1, (z - k) / 80)
+        + 2.5 * min(1, rise / 0.012)
+        + 4 * stable
+        - 4 * bad
+        - 1.8 * tilt
+        - safety
+    )
+    passed = bool(
+        stable
+        and not bad
+        and z - k >= 60
+        and rise >= 0.01
+        and k - t <= 340
+        and depth <= 0.006
+        and jerk < 0.085
+        and energy < 172
+        and r[:, 8].max() <= 1.22
+    )
+    wall = wall_stats(r, floor, push)
+    if key in ("standing", "inverted_jump", "turn_jump"):
+        score -= 20 * max(0, slip - 0.05)
+        passed &= slip < 0.09
+    if "wall" in key:
+        score = (
+            2 * min(1, (z - k) / 60) + 1.4 * stable - 1.5 * bad - 0.35 * tilt - 0.6 * safety + wall[0]
+        )
+        passed = bool(
+            z - k >= 60 and stable and wall[1] and depth < 0.006 and jerk < 0.085 and energy < 184
+        )
+    elif "directional" in key or "walking" in key:
+        score += 3 * min(1, slip / 0.09)
+    return np.array(
+        [
+            score,
+            passed,
+            rise,
+            height,
+            z - k,
+            tilt,
+            slip,
+            depth * 1000,
+            jerk,
+            energy,
+            stable,
+            bad,
+            *wall[2:],
+        ],
+        float,
+    )
+
+
+def wall_stats(r, floor, push):
+    if not any(push):
+        return (0, False, 0, 0, 0)
+    ok = np.repeat(push, 20) & ~floor
+    best = (0, False, 0, 0, 0)
+    for w in range(4):
+        f = r[:, 24 + w]
+        mask = ok & (f > 0)
+        if not mask.any():
+            continue
+        a, b = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)[
+            np.argmax(
+                np.diff(np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2), axis=1)
+            )
+        ]
+        release = b + first(f[b:] <= 0, len(f) - b - 1)
+        out = (1 if w >= 2 else -1) * r[release, 12 + w % 2]
+        impulse = f[a:b].sum() / 1000
+        work = r[a:b, 28 + w].sum()
+        landed = not floor[release] and not r[a:, 18].any()
+        good = landed and impulse >= 0.2 and work >= 0.02 and out >= 0.12 and b - a >= 4
+        s = (
+            1
+            + min(1, (b - a) / 4)
+            + min(1, impulse / 0.2)
+            + np.clip(work / 0.02, -0.3, 1)
+            + np.clip(out / 0.12, -0.3, 1)
+            + landed
+            + 2 * good
+        )
+        best = max(best, (s, good, impulse, work, out))
+    return best
+
+
+def sample(args):
+    p, key, i = args
+    try:
+        return screen(p, key, i)
+    except FloatingPointError:
+        return np.array([-60] + [0] * 14, float)
+
+
+def optimize(args):
+    folder = Path("runs/powerdrive/search") / args.name
+    folder.mkdir(parents=True, exist_ok=True)
+    cache = folder / "state.pkl"
+    recipe = json.loads(Path(args.recipe).read_text())
+    p = deepcopy(profile(recipe["parent"]))
+    p.update(recipe.get("setup", {}))
+    section = recipe["section"]
+    g = p[section]
+    g.update(recipe.get("initial", {}))
+    names = list(recipe["ranges"])
+    mid, sd, low, high = np.array(list(recipe["ranges"].values()), float).T
+    rng = np.random.default_rng(recipe["seed"])
+    pop = recipe["population"]
+    count = recipe["batch"]
+    keys = recipe["cases"]
+
+    def candidate(x):
+        q = deepcopy(p)
+        for n, v in zip(names, np.clip(mid + sd * x, low, high)):
+            q[section][n] = round(float(v)) if n in ("prep", "ticks") else float(v)
+        return q
+
+    optimizer = CMA(mean=np.zeros(len(mid)), sigma=1.0, seed=recipe["seed"], population_size=pop)
+    start = 0
+    elite = np.zeros(len(mid))
+    seconds = 0
+    if cache.exists():
+        prior, optimizer, rng, start, elite, seconds = pickle.loads(cache.read_bytes())
+        assert prior == recipe
+
+    def write(name, data):
+        tmp = folder / (name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n")
+        tmp.replace(folder / name)
+
+    write("recipe.json", recipe)
+    backend()
+    with get_context("fork").Pool(args.workers) as pool:
+
+        def evaluate(xs, n):
+            trials = [(keys[i % len(keys)], int(rng.integers(100000))) for i in range(n)]
+            scores = np.array(
+                pool.map(sample, [(candidate(x), key, i) for x in xs for key, i in trials], 1)
+            ).reshape(len(xs), n, -1)
+            vals = (
+                scores[:, :, 0]
+                + recipe.get("height", 0) * scores[:, :, 3]
+                + recipe.get("bonus", 1.5) * scores[:, :, 1]
+            )
+            return vals.mean(axis=1) - recipe.get("risk", 0.25) * vals.std(axis=1), scores.mean(axis=1)
+
+        for step in range(start, args.generations):
+            now = monotonic()
+            xs = [optimizer.ask() for _ in range(pop)]
+            scores, stats = evaluate(xs, count)
+            optimizer.tell([(x, -s) for x, s in zip(xs, scores)])
+            selected = stats[scores.argmax()]
+            if step % 5 == 0 or step + 1 == args.generations:
+                choices = [elite, xs[scores.argmax()], optimizer.mean]
+                s, summary = evaluate(choices, recipe.get("screen", 20))
+                elite = choices[np.argmax(s)]
+                selected = summary[np.argmax(s)]
+                write(f"g{step:04}.json", candidate(elite))
+                write("best.json", candidate(elite))
+            seconds += monotonic() - now
+            line = [
+                step,
+                round(seconds, 2),
+                round(float(scores.max()), 4),
+                *np.round(selected, 5).tolist(),
+            ]
+            print(*line, flush=True)
+            with (folder / "history.jsonl").open("a") as f:
+                f.write(json.dumps(line) + "\n")
+            tmp = cache.with_suffix(".tmp")
+            tmp.write_bytes(pickle.dumps((recipe, optimizer, rng, step + 1, elite, seconds)))
+            tmp.replace(cache)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("name")
+    cli.add_argument("recipe")
+    cli.add_argument("--workers", type=int, default=6)
+    cli.add_argument("--generations", type=int, default=120)
+    optimize(cli.parse_args())

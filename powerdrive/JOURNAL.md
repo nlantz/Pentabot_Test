@@ -1,0 +1,66 @@
+# Powered locomotion experiments
+
+Started 2026-12-30 22:21 UTC after the original 24 h investigation.
+The original build and replays remain at 7a5d69b. The powered protocol is
+12c41bc. The simulator has no thermal or structural failure model. A successful
+overdrive setting here would say nothing about safe real hardware operation.
+
+## Protocol
+
+The user authorized higher power limits, a 2 m/s run target and deferral
+of corner climbing. I interpret power limits to include raising voltage
+and current limits in a separate simulation profile. Stock tests use the
+unmodified 2.5 Nm, 6 rad/s servos. A voltage factor v multiplies both
+intercepts of that same torque-speed envelope by v and stall loss by v².
+The servo reference can slew at that no-load speed. Requested voltage
+is bounded by the profile. PD gains are control variables. Software can
+request the original envelope for slow motion. All axes share the same
+non-regenerative supply. Mass, inertia, damping, contacts, geometry, solver,
+materials, arena and sensors are inherited. The 80 W trial mean and all
+original safety gates still apply. The driver only uses encoders, tip
+switches and IMU. No distance input or perfect state reaches the policy.
+
+Run commands from the repository root after activating the venv.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 MUJOCO_GL=egl
+python -m powerdrive.evaluate stock supply --priority --workers 5
+python -m powerdrive.evaluate stock --workers 5
+python -m powerdrive.evaluate pulse --cases standing directional wall inverted_jump inverted_wall running --workers 2
+python -m powerdrive.learn rise2 powerdrive/recipes/rise.json --workers 2 --generations 110
+python -m powerdrive.learn wall1 powerdrive/recipes/wall.json --workers 2 --generations 96
+```
+
+The optimizer uses CMA-ES over bounded parameters, common random inputs
+per generation, and fresh train-only screening every five generations.
+It compares the incumbent, population winner and mean against each other.
+The checkpoint in runs/powerdrive/search/NAME includes optimizer and random
+state. Resume the same command after interruption. The history logs generation,
+elapsed wall seconds, objective, mean proxy score, proxy passing fraction, COM
+rise, clearance, first flight ms, tilt radians, displacement, depth mm, joint
+second difference estimate, electrical J, stable fraction, body contact fraction,
+wall impulse, work and outgoing speed. Proxies guide learning only. Live scoring
+uses the original 1 kHz instrumented Python simulation with additional checks.
+
+## Supply versus motor power
+
+Drive10 at 90 W used 1,341 worker seconds for 416 priority validation trials.
+Upright runs averaged 0.926 m/s. Running jumps approached at 0.903 m/s.
+Neither passed once. Standing passed 15/16 at 10 mm average COM rise.
+Wall jumps passed 3/16 and inverted wall jumps 0/16. Test 900 W with
+identical servos to isolate bus clipping before changing motor limits.
+
+## Pulse
+
+A direct IK extension at four times stock voltage was intended to give
+more airtime for the second press. Upright standing cleared 224 mm at
+its best point on average but failed 16/16. A tiny loss of contact during
+loading breaks the first flight. Wall impulse averaged 1.016 Ns yet all
+16 failed. Look for a continuous loading stroke, slower airborne reach,
+and a separate voltage for the driver's push.
+
+The first four generations of the rise search (36 s with two workers)
+were discarded. The C training observer counted self-contact against the
+body as a ground strike. Fixed the observer and restarted from generation
+zero. The official scoring path never used this observer. Regression tests
+compare positions, sensors, energy and geometry against live physics.
