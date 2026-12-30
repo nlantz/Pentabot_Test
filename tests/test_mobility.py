@@ -191,3 +191,75 @@ def test_policy_physics_parity_at_speed_after_restart():
             np.testing.assert_allclose(fast.w.data.qpos, live.world.data.qpos, rtol=0, atol=1.0e-9)
             assert np.max(abs(live.driver.previous)) <= 1.0
         assert fast.summary[0] == pytest.approx(live.world.bus.report()["electrical_J"], abs=1.0e-8)
+
+
+def test_supplemental_schedules_include_real_inverted_starts_and_disjoint_seeds():
+    from mobility.extra import CASES as extra, RULES, schedule
+
+    ranges = set()
+    for split, first in RULES["seeds"].items():
+        for i in range(len(extra)):
+            block = (first + 10000 * i) // 10000
+            assert block not in ranges
+            ranges.add(block)
+    assert min(RULES["seeds"].values()) > max(G["seed_base"].values()) + len(CASES) * 10000
+    for i, key in enumerate(extra):
+        seed = RULES["seeds"]["train"] + i * 10000
+        scene, spawn, parts = schedule(SPEC, key, seed)
+        assert parts[0][0] == "settle"
+        assert all(length > 0 for name, length, fields in parts)
+        assert scene == "empty"
+        q = spawn["orientation"]
+        assert (1.0 - 2.0 * (q[1] ** 2 + q[2] ** 2) < 0) == (
+            key.startswith("inverted_") or key == "warm_inverted"
+        )
+        if key == "warm_inverted":
+            assert sum(bool(fields.get("jump")) for _, _, fields in parts) == 1
+            assert parts[1][-1]["move"] == (0.0, 0.0)
+
+
+def test_upright_release_and_inverted_directional_launch_use_the_same_physics_as_live():
+    from mobility.plant import Plant
+
+    fast = Plant()
+    for inv in [False, True]:
+        code = settings("drive5")
+        live = game(SPEC, code, inverted=inv)
+        fast.reset(code, **({"orientation": (0.0, 1.0, 0.0, 0.0)} if inv else {}))
+        for j in range(90):
+            if inv:
+                move = (0.48, 0.0) if 21 <= j < 38 else (0.3, 0.0) if j >= 38 else (0.0, 0.0)
+            else:
+                move = (0.23, 0.17) if 12 <= j < 46 else (0.0, 0.0)
+            cmd = Command(j * 0.02, move, jump=j == (21 if inv else 46))
+            live.tick(cmd)
+            fast.act(cmd)
+            assert fast.driver.active == live.driver.active
+            assert not live.driver.held
+            assert live.driver.active != "wall"
+            np.testing.assert_allclose(live.world.data.qpos, fast.w.data.qpos, rtol=0.0, atol=1.0e-9)
+            if inv:
+                assert min(live.world.target[2::3]) > 0.0
+        assert any(r["skill"] == "launch" for r in live.frames)
+        if not inv:
+            assert live.driver.method in range(4)
+        assert fast.summary[0] == pytest.approx(live.world.bus.report()["electrical_J"], abs=1.0e-8)
+
+
+def test_press_in_free_flight_only_enables_one_deliberate_push():
+    g = game(SPEC, "drive5")
+    d = g.driver
+    sensors = g.world.sensors
+    for t, contact, jump, mode in [
+        (0.0, np.ones(5), True, "launch"),
+        (0.14, np.zeros(5), False, "flight"),
+        (0.16, np.zeros(5), True, "wall"),
+        (0.18, np.eye(5)[0], False, "wall"),
+        (0.2, np.eye(5)[0], True, "wall"),
+        (0.3, np.zeros(5), False, "flight"),
+    ]:
+        sensors.latest["switches"] = (t, True, contact)
+        d.request(Command(t, (0.3, 0.0), jump=jump), sensors)
+        assert d.active == mode
+    assert d.pushed == pytest.approx(0.16)
+    assert sum(e["status"] == "accepted" and e["skill"] == "wall" for e in d.history) == 1

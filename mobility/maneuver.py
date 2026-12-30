@@ -168,6 +168,10 @@ def reach(d):
             k = np.asarray(d.samples["encoders"]["value"][2:15:3])
             cap = -0.255 - 0.5 * (k - 0.12)
             target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
+        if sign < 0 and d.params.get("elevated_reach") and not getattr(g, "stood_up", False):
+            from .high import reach as high_reach
+
+            return high_reach(d, direction, front)
         if "perch" in d.params and sign < 0 and not getattr(g, "stood_up", False):
             from .perch import crouch
 

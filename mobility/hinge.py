@@ -11,6 +11,10 @@ from .plant import Plant
 def stroke(d, age, v):
     from .perch import crouch
 
+    if "tangent" in d.params and any(v):
+        from .tangent import transfer
+
+        return transfer(d, age, v)
     p = d.params["perch"]
     goal = crouch(d.gait, p).reshape(5, 3)
     if "bearing" in d.params and any(v):

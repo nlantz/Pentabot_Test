@@ -35,7 +35,8 @@ def transfer(d, legs, bearings, sign):
         p["span"], np.where(touching, span + sweep, np.maximum(d.stretch, span) + p["grow"])
     )
     side = d.params["radius"] * g.radial
-    z = np.full(5, d.params["height"])
+    high = sign < 0 and d.params.get("elevated_reach") and not getattr(g, "stood_up", False)
+    z = np.full(5, d.params["high"]["height"] if high else d.params["height"])
     # Lift along the wall only during an explicit climb. The rear
     # legs extend under load and fold as the front takes the weight.
     climbing = d.active == "climb"
@@ -48,6 +49,10 @@ def transfer(d, legs, bearings, sign):
     z[legs] = np.where(touching, d.contact_z + stroke * support, p["toes"])
     tilt = side @ np.asarray(d.samples["imu"]["value"][:2])
     z -= p["level"] * support * tilt
+    if high:
+        from .high import inverse
+
+        return inverse(g, side, z)
     return g.ik(side, z, sign)
 
 

@@ -952,3 +952,52 @@ python -m mobility.bearing loft2 --workers 3 --trials 20 --population 34 --gener
 python -m mobility.preload prepare1 --workers 3 --population 26 --trials 23 --generations 33 --seed 1207492 --patience 8
 python -m mobility.damping damp1 --workers 3 --trials 22 --population 25 --generations 27 --patience 7 --seed 1201356
 ```
+
+## E39 · Full high-stance driving
+
+Drive4 passed 36/54 development categories. Drive5 fixed the landing branch
+and gave 13/16 inverted landing-to-drive, 7/16 inverted directional, 11/16
+inverted arcs and 16/16 stops and reversals. No full inverted sessions
+passed. Only 7/16 passed all movement sections. The remainder included
+short sustained intervals (.19 to .41 s) at low yaw error. Bend2 trained
+the transfer on elevated arcs and added common phase compensation. All
+16 arcs, stops and reversals passed in separate tests. Pulling the feet
+back to the high stance (Prepare1) raised complete sessions to 1/16.
+The alternative (Post1) that levels and brakes in place reached 6/16.
+The shoulder damper at speed (Damp1) slightly improved full-speed mean yaw
+to .168 rad/s but worsened the human recording to .803 m/s and 23.67°/s.
+The controlled knee reversal (Flip12) reached .729 m/s on inverted runs,
+.346 rad/s mean absolute yaw and just 8/16 inverted walks. Reject both.
+
+## E40 · Directional launch and return
+
+Loft2 improved landing to 14/16 but reduced inverted directional success
+to 3/16. The original yaw sweep alone gave just 3 to 5 mm travel
+in lateral pushes. With a coordinated hip sweep (Loft3), the inverted
+directional result increased to 12/16, landing 11/16. Keeping the
+airborne wall reach on the same knee branch changed that to 9/16 and
+11/16. Loft4 retuned extension and unloading, reaching 16/16 directional
+and 10/16 landing before integration. Use the high knee solution for
+directional holds, reaching, pushing and driving while in that stance.
+In four 56-segment stress drives, the robot responded to missing, early,
+repeated or conflicting commands without an unauthorized push or hold.
+Maximum depth was 2.46 mm. That check confers no benchmark credit.
+
+Integrate the double-rate fifth support and paired phase correction,
+selected brake, deliberate launch and wall stroke, and new inverted
+controllers. Try modifying the load on L1 during takeoff and adjusting
+steering on random routes. Use the live sweep and continuous drives for
+selection. The final seeds remain unopened.
+
+```sh
+python -m mobility.high_arc bend2 --workers 3 --population 31 --trials 17 --generations 32 --seed 1209957 --patience 8
+python -m mobility.post post1 --workers 3 --population 23 --trials 18 --generations 28 --patience 8 --seed 1216293
+python -m mobility.tangent loft3 --workers 3 --population 24 --trials 18 --generations 32 --patience 8 --seed 1217764
+python -m mobility.extension loft4 --workers 4 --population 32 --trials 33 --generations 31 --seed 1222347 --patience 8
+python -m mobility.endurance elevated --count 4 --segments 56 --workers 2
+python -m mobility.package drive6 --positive --curve bend2 --post post1 --tangent loft4 --elevated
+python -m mobility.benchmark drive6 --workers 4
+python -m mobility.extra drive6 --workers 3
+python -m mobility.departure loft5 --workers 3 --population 25 --trials 44 --generations 24 --seed 1228653 --patience 7
+python -m mobility.steering direct1 --workers 3 --trials 15 --population 24 --generations 27 --seed 1237993 --patience 7
+```

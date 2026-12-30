@@ -27,7 +27,14 @@ def extend(d, sign):
         xy[leading] -= p["withdraw"] * u
         pitch[:] = p["catch"]
     pitch -= p["level"] * (xy @ np.array(d.samples["imu"]["value"][:2]))
-    q = g.ik(xy, np.clip(pitch, -0.10, 0.13), sign)
+    if d.params.get("elevated_reach") and sign < 0 and not getattr(g, "stood_up", False):
+        from .high import inverse
+
+        pitch[~leading] = d.params["high"]["height"]
+        q = inverse(g, xy, np.clip(pitch, -0.10, 0.19))
+        sign = 1
+    else:
+        q = g.ik(xy, np.clip(pitch, -0.10, 0.13), sign)
     # Let the true servo limit each extension. Advance the knee on
     # the pressing side to start unfolding before shoulder alignment.
     if age < round(p["stroke"]):

@@ -16,6 +16,11 @@ def walk(g, move, turn, samples):
     g.velocity += p["filter"] * (u - g.velocity)
     speed = np.linalg.norm(g.velocity[:2])
     yaw = g.velocity[2]
+    curve = 0.0
+    if "curve_gait" in g.params and yaw and speed:
+        from .high_arc import parameters
+
+        p, curve = parameters(g.params, yaw, speed)
     active = min(1.0, (speed + 0.21 * abs(yaw)) / 0.12)
     g.bias = np.clip(0.95 * g.bias + 0.031 * (yaw - imu[5]), -0.4, 0.4) * active
     omega = yaw * p["turn"] + active * p["gyro"] * (yaw - imu[5]) + g.bias
@@ -37,6 +42,10 @@ def walk(g, move, turn, samples):
     # The positive knee solution needs the opposite hip angle, with
     # the upper link beyond vertical when the foot retracts.
     q[:, 1] = -q[:, 1] - q[:, 2]
+    if curve:
+        from .high_arc import adjust
+
+        q[:, 0] += adjust(g, curve, phase[0], yaw, np.arctan2(g.velocity[1], g.velocity[0]))
     from .perch import crouch
 
     rest = crouch(g, g.params["perch"])
@@ -143,3 +152,23 @@ if __name__ == "__main__":
         0.091,
     ]
     optimize(options(), bounds, start, evaluate, make, init)
+
+
+def inverse(g, xy, down):
+    """Recover the positive-knee solution used by the elevated inverted stance."""
+    q = g.ik(xy, down, 1).reshape(-1, 3)
+    q[:, 1] = -q[:, 1] - q[:, 2]
+    return q.ravel()
+
+
+def reach(d, direction, front):
+    from .perch import crouch
+
+    g = d.gait
+    base = crouch(g, d.params["perch"]).reshape(5, 3)
+    if not any(direction):
+        return base.ravel()
+    h = d.params["high"]
+    xy = h["radius"] * g.radial + front[:, None] * direction * d.params["contact"]["reach"]
+    q = inverse(g, xy, h["height"] - 0.026 * front).reshape(5, 3)
+    return np.where((front > 0.0)[:, None], q, base).ravel()

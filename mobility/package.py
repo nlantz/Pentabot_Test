@@ -16,11 +16,20 @@ def compose(
     roll=None,
     loft=None,
     ready=None,
-    positive=False
+    positive=False,
+    curve=None,
+    post=None,
+    tangent=None,
+    elevated=False,
 ):
     code = integrate(base, brake=brake, running="fastjump1")
     if support:
         code.update(perch=settings("flip11"), high=settings(support), high_limit=0.535)
+    for key, name in (("curve_gait", curve), ("post", post), ("tangent", tangent)):
+        if name:
+            code[key] = settings(name)
+    if elevated:
+        code["elevated_reach"] = True
     if positive:
         code["positive_support"] = True
     if roll:
@@ -46,6 +55,10 @@ if __name__ == "__main__":
     cli.add_argument("--support", default="tall1")
     cli.add_argument("--wall", default="press2")
     cli.add_argument("--brake", default="sense2")
+    cli.add_argument("--curve")
+    cli.add_argument("--post")
+    cli.add_argument("--tangent")
+    cli.add_argument("--elevated", action="store_true")
     cli.add_argument("--positive", action="store_true")
     cli.add_argument("--roll")
     cli.add_argument("--loft")

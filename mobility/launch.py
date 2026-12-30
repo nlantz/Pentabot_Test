@@ -26,6 +26,10 @@ def thrust(driver):
 
                 return press(driver, age, sign)
             if "perch" in driver.params and not getattr(g, "stood_up", False):
+                if "post" in driver.params and np.linalg.norm(g.velocity) > 0.1:
+                    from .post import push as post_push
+
+                    return post_push(driver, age, v)
                 if "ready" in driver.params and np.linalg.norm(g.velocity) > 0.1:
                     from .preload import prepare
 
