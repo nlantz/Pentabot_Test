@@ -1409,3 +1409,41 @@ controller or receive a final score.
 python -m mobility.route
 python -m mobility.slow_heading --workers 4
 ```
+
+## E54 · Support sensing and response results
+
+The [E50 prediction test](FORECAST.md) took 7,651 worker seconds for
+1,024 live approaches, plus 90 s of fitting and scoring. In every one of
+1,542 upright control intervals with a contact gap, a tip switch still
+reported contact. Of 2,212 intervals exceeding the yaw bound, 1,295 ended
+back within it. The same issues occur upside down. Nevertheless, on
+separate test drives the four-sample classifier predicted a contact gap
+40 ms ahead with AUC 0.967 upright and 0.974 inverted. Its corresponding
+yaw AUCs were 0.927 and 0.941. This is predictive discrimination under a
+fixed 1 m/s command. These models were never used in the pilot.
+
+In the [E51 response study](RESPONSE.md), 6,144 training runs took
+3,063 s on one worker. Lowering all legs reduced the first 20 ms of
+unsupported time by 0.07 ms upright and 0.34 ms inverted. The 200 ms
+changes were +0.18 and +0.05 ms. Lowering only the latched legs increased
+the 200 ms total by 0.47 ms upright. The simple steering correction did
+not consistently reduce time outside the yaw bound. Reject the idea that
+one common downward adjustment resolves this. A future experiment should
+distribute support over the incoming and outgoing feet through a whole
+handoff, predict the resulting yaw and verify that the correction itself
+does not cause the next contact gap.
+
+## E55 · Yielding to deliberate turns
+
+E53 so far shows lower ending error in 127/128 long walks, 5.93° to
+0.82° on average. But one of 16 arc trials regressed. Test the hypothesis
+that the integrated feedback should be reserved for straight translation
+at walking speed. Clear the accumulated error on intentional low-speed
+turns. Keep the measured gains unchanged. Test 128 new paired routes
+starting at 9700000 plus all 1,152 matched development trials. Require
+preservation of every previously passing movement and report individual
+regressions. Keep the selected controller unchanged.
+
+```sh
+python -m mobility.slow_heading --straight --workers 6
+```

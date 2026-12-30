@@ -137,6 +137,7 @@ compare commands, skills, joint actions, positions and velocities.
   [Initial geometry checks](SPAWNS.md) found one invalid supplemental
   route, seed 8900003, starting 89 mm inside the obstacle. All 156 failed
   changes remain recorded. No official start overlapped.
+* [Sensor prediction experiment](FORECAST.md) and [single-step joint correction experiment](RESPONSE.md).
 * [Mechanical estimates](LIMITS.md) and [Drive10 approach measurements](CONSTRAINTS.md).
   The ideal 240 ms launch work budget falls short for the measured
   obstacle starts. Two perpendicular walls cannot support a static hold

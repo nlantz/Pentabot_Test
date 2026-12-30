@@ -29,6 +29,18 @@ class Continuous(Stride):
         return super().target(move, yaw, samples)
 
 
+class Straight(Stride):
+    """Engage on straight movement and yield to low-speed steering requests."""
+
+    def target(self, move, yaw, samples):
+        if yaw and np.linalg.norm(move) <= 0.38:
+            self.tracking = False
+            self.azimuth = self.trim = self.smoothed = self.requested_turn = 0.0
+        elif any(move):
+            self.tracking = True
+        return super().target(move, yaw, samples)
+
+
 def paired(i):
     seed = SEED + i
     rng = np.random.default_rng(seed)
@@ -47,7 +59,7 @@ def paired(i):
     for always in (False, True):
         engine.reset(params, pose=pose, **spawn)
         if always:
-            engine.driver.gait = Continuous(engine.w, params)
+            engine.driver.gait = variant(engine.w, params)
         a = []
         gyro = []
         error = []
@@ -91,7 +103,7 @@ def sample(row):
 
     def fresh(*args):
         game = build(*args)
-        game.driver.gait = Continuous(game.world, game.params)
+        game.driver.gait = variant(game.world, game.params)
         return game
 
     try:
@@ -109,9 +121,21 @@ def sample(row):
 
 
 def main():
+    global ROOT, variant, SEED
     cli = argparse.ArgumentParser()
     cli.add_argument("--workers", type=int, default=4)
+    cli.add_argument("--straight", action="store_true")
     args = cli.parse_args()
+    variant = Straight if args.straight else Continuous
+    column = "Straight" if args.straight else "Always"
+    description = (
+        "when translating straight, with feedback reset for low-speed turns"
+        if args.straight
+        else "from the first decision"
+    )
+    if args.straight:
+        ROOT = ROOT.parent / "straight_heading"
+        SEED = 9700000
     start = monotonic()
     name = verify()
     ROOT.mkdir(exist_ok=True, parents=True)
@@ -120,13 +144,13 @@ def main():
         f"""# Heading feedback at walking speed
 
 The selected {name} activates its additional integrated yaw correction after a
-speed request above 0.38 m/s. Compare the exact same gains enabled from
-the first decision. No fitting. The experiment is separate from the
+speed request above 0.38 m/s. Compare the exact same gains enabled
+{description}. No fitting. The experiment is separate from the
 selected model and does not evaluate any final seed.
 
 Re-drive 128 new, matched upright routes with ten movements apiece, no
 turn requests, random headings, stops and imperfect reversals between 0.18
-and 0.36 m/s. Seeds 9600000–9600127 on the accelerated training plant.
+and 0.36 m/s. Seeds {SEED}–{SEED+N-1} on the accelerated training plant.
 End and peak are mean absolute heading errors relative to initial heading.
 Gyro mismatch compares integrated 50 Hz body yaw with the actual heading
 change. Speed error is the average norm of the body velocity error,
@@ -139,20 +163,20 @@ including stops. Wall counts drives reaching a wall.
     with get_context("fork").Pool(args.workers, initialize, (name,)) as pool:
         samples = np.array(pool.map(paired, range(N), 1))
         np.save(ROOT / "paired.npy", samples)
-        for k, mode in enumerate(("Selected", "Always")):
+        for k, mode in enumerate(("Selected", column)):
             cols = [f"{x:.4f}" for x in samples[:, k, :5].mean(0)]
             print(
                 "| " + " | ".join([mode, *cols, str(int(samples[:, k, -1].sum()))]) + " |", flush=True
             )
         print(
             f"""
-Always-on had lower absolute ending error in {sum(samples[:,1,0]<samples[:,0,0])}/{N} matched drives.
+{column} had lower absolute ending error in {sum(samples[:,1,0]<samples[:,0,0])}/{N} matched drives.
 
 Live simulations of the same 16 development starts per case.
 Gains and losses count individual trials changing status. Neither column
 reports a new held-out result.
 
-| Case | Selected | Always | Gained | Lost |
+| Case | Selected | {column} | Gained | Lost |
 |---|---:|---:|---:|---:|""",
             flush=True,
         )
@@ -167,7 +191,7 @@ reports a new held-out result.
             print(f"| {case} | {sum(a)}/16 | {sum(b)}/16 | {sum(~a & b)} | {sum(a & ~b)} |", flush=True)
     source = read(Path(__file__).with_name("replays") / "driving-input.json.gz")
     game = benchmark.build(name, source["scene"], source["seed"])
-    game.driver.gait = Continuous(game.world, game.params)
+    game.driver.gait = variant(game.world, game.params)
     angles = []
     for frame in source["frames"]:
         fields = frame["cmd"].copy()
@@ -178,7 +202,7 @@ reports a new held-out result.
     yaw = np.degrees(np.unwrap(angles))
     print(
         f"""
-On the [recorded keyboard timings](ROUTE.md) at key 2, always-on feedback
+On the [recorded keyboard timings](ROUTE.md) at key 2, {column} feedback
 gave {yaw[-1]:+.2f}° ending heading with {max(abs(yaw)):.2f}° peak error.
 The development sweep took {sec:.1f} worker seconds. The experiment took
 {monotonic()-start:.1f} elapsed seconds with {args.workers} workers."""

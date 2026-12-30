@@ -126,6 +126,10 @@ python -m mobility.endurance "$name" --count 8 --segments 128 --workers 3
 python -m mobility.range_test "$name" --impact --workers 6
 python -m mobility.range_test "$name" --workers 6
 python -m mobility.forecast --workers 2
+python -m mobility.response --workers 1
+python -m mobility.route
+python -m mobility.slow_heading --workers 4
+python -m mobility.slow_heading --straight --workers 6
 ```
 
 The [matrix](MATRIX.md) compares each case with the original. Its generator
