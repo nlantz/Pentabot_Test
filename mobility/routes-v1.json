@@ -1,0 +1,11 @@
+{
+  "purpose": "Independent mixed steering check. No fitting or replacement of the locked benchmark.",
+  "models": ["drive10", "straight"],
+  "seed": 9800000,
+  "count": 100,
+  "sequence": ["walk", "arc", "walk", "turn", "walk"],
+  "speed": [0.18, 0.36],
+  "duration_s": [1.18, 1.46],
+  "spin_rad_s": [0.5, 1],
+  "score": "Frozen drive gates on every segment, all trials counted. Target at least 95 of 100 complete routes per controller. Separately compare absolute final heading error and first-to-last step drift. Report regressions. No substitutions or post-hoc tuning."
+}

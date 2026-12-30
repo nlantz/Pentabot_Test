@@ -1447,3 +1447,23 @@ regressions. Keep the selected controller unchanged.
 ```sh
 python -m mobility.slow_heading --straight --workers 6
 ```
+
+## E56 · Fixed-speed steering and independent routes
+
+[Longer requests](SPEED.md) consumed 25,397 worker seconds across
+1,920 live trials with six workers. Upright drives passed 64/64 at
+each tested speed from 0.05 to 0.40 m/s. At 0.50 m/s it was 46/64 and
+at 0.55 m/s 34/64. No test at 0.60 m/s or above passed on either side.
+Inverted 0.30 m/s reached 0.297 m/s, with mean sideways displacement
+0.100 m and mean absolute net rotation 5.66° over the command. At
+0.05 m/s inverted the recorded 64/64 reflects the 0.055 m/s absolute
+error allowance. Measured 0.004 m/s, effectively stationary. Flag the
+limitation and leave every pass and failure unchanged.
+
+E55 reduced mean ending error to 0.91° from 5.82° on 128 new routes
+without turn requests. The first 16 development arcs passed. Check that
+the same policy generalizes across deliberate turns in an independent
+100-route sample. The [predeclared protocol](routes-v1.json) uses all
+five commands without resets. Compare the fixed Drive10 and Straight
+implementations and do not tune either one. No credit transferred to
+the final set.
