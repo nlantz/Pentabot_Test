@@ -1366,3 +1366,22 @@ Use the training plant, never the final test inputs.
 ```sh
 python -m mobility.response --workers 1
 ```
+
+## E52 · Recovery after driving into a wall
+
+The tilted-settling test may overstate how well the robot recovers from
+real impacts. Use the fixed approach timing and release or reverse inputs
+in [the extended rules](range-v1.json). 400 trials, six workers and
+4,656 worker seconds. In the [impact results](IMPACT.md), upright
+release met the criterion 96/100, reverse 88/100. Inverted release passed
+70/100, reverse 66/100. Every drive ended on the starting side. The slow
+inverted transition matters. Only 70/100 inverted approaches made loaded
+tip contact on each timed route, and the missed impacts count as failures.
+Of those that hit, 70/70 stopped and 66/70 backed away as requested.
+Do not pool the two outcomes or count missed contacts as recoveries.
+
+The [actuator reruns](SATURATION.md) found shoulder speed limiting on
+31.597% of upright run samples, knee speed limiting on 35.890% of
+inverted run samples and no bus limiting on either set of runs. The
+battery budget does not explain the repeated losses of support. Next
+compare the small-signal response with the prediction results.

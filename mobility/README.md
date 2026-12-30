@@ -127,7 +127,7 @@ compare commands, skills, joint actions, positions and velocities.
 * [Development comparison](RESULTS.md), [primary final results](FINAL.md),
   [additional results](EXTRA.md), [physical measurements](PHYSICAL.md)
   and [all 9,504 per-trial records](trials.jsonl.gz).
-* [Keyboard jump checks](KEYS.md), [continuous stress drives](ENDURANCE.md),
+* [Wall impact and recovery](IMPACT.md), [keyboard jump checks](KEYS.md), [continuous stress drives](ENDURANCE.md),
   [ordered input changes](CIRCUITS.md) and [separate additional routes](ADDITIONAL.md).
   [Initial geometry checks](SPAWNS.md) found one invalid supplemental
   route, seed 8900003, starting 89 mm inside the obstacle. All 156 failed
