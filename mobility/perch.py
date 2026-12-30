@@ -18,6 +18,10 @@ def crouch(g, p):
 def pulse(d, age, v):
     g = d.gait
     p = d.params["perch"]
+    if "pitch0" in p:
+        from .hinge import stroke
+
+        return stroke(d, age, v)
     if "press" in p:
         from .lever import extend
 

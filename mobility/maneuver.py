@@ -85,7 +85,7 @@ def command(d, cmd, sensors):
             d.jumped = d.time
             d.direction = cmd.move
             if "mobile" in d.params:
-                d.moving_press = bool(any(cmd.move) and np.linalg.norm(d.gait.velocity) > .1)
+                d.moving_press = bool(any(cmd.move) and np.linalg.norm(d.gait.velocity) > 0.1)
             d.airborne = False
             d.pushed = -10.0
             age = 0.0
@@ -94,7 +94,14 @@ def command(d, cmd, sensors):
             record("launch", "no sensed support")
     if held:
         d.active = held
-    elif d.time - d.pushed < cfg["push_s"] and in_air and front_only:
+    elif (
+        d.time - d.pushed < cfg["push_s"]
+        and in_air
+        and (
+            front_only
+            or ("spring_wall" in d.params and d.pushed >= d.jumped and d.airborne and not d.support)
+        )
+    ):
         d.active = "wall"
     elif (in_air or age == 0) and age < cfg["launch_s"] and not d.airborne:
         d.active = "launch"
@@ -122,6 +129,10 @@ def reach(d):
     down = d.params["height"]
     if d.params.get("manual") and d.active in ("brace", "climb"):
         return hold(d, sign)
+    if "spring_wall" in d.params and d.pushed >= d.jumped and any(d.direction):
+        from .second import extend
+
+        return extend(d, sign)
     if "unload" in d.params and d.pushed >= d.jumped and any(d.direction):
         from .kickoff import catch
 
@@ -145,9 +156,11 @@ def reach(d):
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
         if "extend" in d.params and getattr(d, "moving_press", False) and d.pushed < d.jumped:
-            p=d.params["extend"]
-            xy=radius*g.radial+front[:,None]*(p["length"]*direction+p["straight"]*radius*(direction-g.radial))
-            target=g.ik(xy,p["rear"]-p["raise_tip"]*front,sign)
+            p = d.params["extend"]
+            xy = radius * g.radial + front[:, None] * (
+                p["length"] * direction + p["straight"] * radius * (direction - g.radial)
+            )
+            target = g.ik(xy, p["rear"] - p["raise_tip"] * front, sign)
         else:
             target = g.ik(xy, d.params["jump"]["tuck"], sign)
         if "tripod" in d.params and sign < 0:

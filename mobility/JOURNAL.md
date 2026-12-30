@@ -828,3 +828,35 @@ python -m mobility.assemble_drive drive2 --base ripple3 --brake sense1 --running
 python -m mobility.benchmark drive2 --workers 3
 python -m mobility.extra drive2 --workers 3
 ```
+
+## E34 · Separate launch quality and driving quality
+
+Drive2 retained 35/54 categories and passed 10/16 complete driving sessions.
+All six failed sessions passed each drive section. Echoing the commanded turn
+on the inside and outside supports (Bank1) cut mean absolute yaw error from
+.279 to .245 rad/s on 168 fast turns, with no sustained passes and increased
+mean absolute net turn discrepancy (.140 to .195 rad). Reject. Mixflow gave
+less time unsupported during full-speed probes (222 ms) with .926 m/s mean
+travel. The 48 routes gave .0881 m/s error and 5.48° mean net heading error.
+The recorded driver was less successful at .795 m/s and 25.37°/s yaw error.
+Wait for a matched test of the double-rate support pattern.
+
+The moving Sweep1 improved walking jumps 4 to 11 and curved jumps 8 to 12
+out of 16. Try a new second-press response with a separate extension and
+unloading phase. With no second press, leave the falling and coasting
+behavior alone. Choose2 learned on 12,288 driven approaches. It reached
+85.2% accurate brake selection by the departure criterion and produced 163
+of 184 qualifying first flights versus 143 for Drive1, with 9/16 complete
+sessions. Combining the training data gave 87.5% on the same 512 reserved
+drivers in Sense2 (67 s). Check whether small changes to the timing of the
+same servo displacement can reduce brief losses of contact on the first
+and last loaded steps. Separately test whether an independent unloading
+stroke improves the .446 m/s peak vertical body velocity seen in the
+earlier Flip6 trial.
+
+```sh
+python -m mobility.posture sense2 choose2 choose1
+python -m mobility.second push1 --workers 3 --population 28 --trials 31 --generations 33 --seed 1176512 --patience 8
+python -m mobility.ease ease1 --workers 3 --trials 46 --population 21 --generations 29 --patience 7 --seed 1184127
+python -m mobility.hinge flip9 --workers 2 --population 32 --trials 12 --generations 41 --seed 1179343 --patience 8
+```

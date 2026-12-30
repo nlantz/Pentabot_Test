@@ -159,6 +159,15 @@ class Puppet(Controller):
     def joint_change(self, action, driving):
         if "contact" in self.params:
             self.reference = np.clip(self.reference + action * self.config["slew"], *self.limits.T)
+            if (
+                "loading" in self.params
+                and self.active == "launch"
+                and not any(self.direction)
+                and getattr(self, "method", None) is not None
+            ):
+                from .ease import profile
+
+                return profile(self, action)
             if "smooth" in self.params:
                 from .shape import increments
 
