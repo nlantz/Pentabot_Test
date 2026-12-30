@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "stock": "mobility/v1/robot.json",
+  "gates": "mobility/v1/gates.json",
+  "target_speed_m_s": 2,
+  "success_min": 0.95,
+  "trials": {"train": 100000, "validation": 16, "final": 100},
+  "seeds": {"train": 100000000, "validation": 200000000, "final": 300000000},
+  "stride": 100000,
+  "priority": ["standing","directional","running","landing_drive","wall","wall_drive","inverted_jump","inverted_wall","obstacle_standing","obstacle_running","run","inverted_run","sprint","inverted_sprint","no_second","inverted_no_second","early","late","cancel","walking_jump","turn_jump","arc_jump","run_landing","inverted_directional","inverted_landing","warm_inverted"],
+  "add": {"inverted_wall":"wall","inverted_no_second":"no_second","sprint":"run","inverted_sprint":"inverted_run","meter":"run","inverted_meter":"inverted_run"},
+  "sampling": "All 72 v1 cases plus six diagnostics. Corner scenarios retained for reporting only, no optimization. Identical scoring, physical limits and driver authority. Higher supply power allowed. Keep the original 80 W mean gate and report it separately if it binds. Record supply and actuator configuration with each candidate.",
+  "drive": "Full run, running launches, fast arcs and high speed transitions use the 2 m/s scale. Walk, crawl, turn, approach, wall, landing at walk and slow transitions keep their original SI speeds. Analog and throttle span up to twice the old speed. Meter repeats 1 m/s. Sprint adds 0.96 to 1.06 s of full input from the same starting region because long runs can hit walls in the unchanged arena. Never substitute these for the original duration.",
+  "jump": "Keep first flight only, the original controlled jump gates, 1 m obstacle and 1.22 m roof. Report center of mass rise, lowest-point clearance, air time and landing. Distinguish ordinary hops from the 1 m objective. Require 1.8 m/s for the 100 ms before a running jump.",
+  "negative": "No wall action without a deliberate second press. Paired single-press tests remain dispatch checks. All attempts count. Report Wilson intervals. Keep the final population untouched until selection."
+}
