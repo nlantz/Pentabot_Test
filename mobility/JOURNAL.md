@@ -1467,3 +1467,19 @@ the same policy generalizes across deliberate turns in an independent
 five commands without resets. Compare the fixed Drive10 and Straight
 implementations and do not tune either one. No credit transferred to
 the final set.
+
+## E57 · Independent steering comparison
+
+The [100 paired five-command routes](ROUTES.md) took 6,708 worker seconds.
+Drive10 passed 99/100, Straight 100/100. Every trial turned deliberately.
+There were no wall contacts. Straight had slightly worse peak heading
+error, 5.23° versus 5.19°, and worse mean absolute final error, 3.39°
+versus 1.73°. Reject replacement of the default. Keep Straight as a
+separate experiment for comparing long no-turn inputs. Its launch and
+corner behavior is not independently certified. The v1 final suite belongs
+solely to Drive10.
+
+```sh
+python -m mobility.routes --workers 6
+.venv/bin/python -m mobility.walking_pilot
+```

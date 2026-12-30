@@ -284,3 +284,26 @@ def test_contact_velocity_log_matches_reference_vector_product():
                     contacts += 1
                 np.testing.assert_array_equal(velocity(w, gid, c.pos), expected)
     assert contacts > 100
+
+
+def test_experimental_steering_matches_development_controller_across_resets():
+    from mobility.slow_heading import Straight
+    from mobility.walking_pilot import experiment
+
+    alt = experiment()
+    direct = game(SPEC, "drive10")
+    for seed in (42, 43):
+        if seed != 42:
+            alt.reset(seed)
+            direct.reset(seed)
+        assert alt.record()["policies"]["steering"] == "straight"
+        assert "steering" not in direct.record()["policies"]
+        assert not isinstance(direct.driver.gait, Straight)
+        direct.driver.gait = Straight(direct.world, direct.params)
+        for i in range(46):
+            cmd = Command(0.02 * i, (0.3, 0.0), 1.0 if i >= 36 else 0.0)
+            alt.tick(cmd)
+            direct.tick(cmd)
+            assert alt.driver.gait.tracking == (i < 36)
+            np.testing.assert_array_equal(alt.world.data.qpos, direct.world.data.qpos)
+            assert alt.frames[-1]["skill"] == "drive"

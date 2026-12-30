@@ -130,6 +130,7 @@ python -m mobility.response --workers 1
 python -m mobility.route
 python -m mobility.slow_heading --workers 4
 python -m mobility.slow_heading --straight --workers 6
+python -m mobility.routes --workers 6
 ```
 
 The [matrix](MATRIX.md) compares each case with the original. Its generator

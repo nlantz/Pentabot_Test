@@ -123,7 +123,7 @@ This is independent of the main benchmark and has no effect on its scores.
     a, b = checks
     print(
         f"""
-Straight gained {sum(~a & b)} routes and lost {sum(a & ~b)} relative to Drive10.
+Relative to Drive10, Straight gained {sum(~a & b)} and lost {sum(a & ~b)} of the paired routes.
 The comparison used {sum(x["seconds"] for x in data):.0f} worker seconds."""
     )
 

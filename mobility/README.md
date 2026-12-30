@@ -93,6 +93,13 @@ and yaw spikes. The inverted gait changes knee configuration above a
 0.535 m/s request and stays in that branch until reset. Fresh inverted
 jump results do not describe the behavior after running.
 
+In [longer drives at 13 speeds](SPEED.md), all 64 upright trials passed
+at each of 0.12, 0.20, 0.30 and 0.40 m/s. Inverted, 0.30 m/s passed
+64/64, with 10 cm mean sideways displacement over five seconds. At
+0.40 m/s inverted, only 44/64 passed. Avoid the minimum 0.05 m/s setting
+inverted. The spider averaged just 0.004 m/s. The absolute error tolerance
+allows that result to pass despite almost no movement.
+
 See [the route plot](ROUTE.md) for the effect of keyboard speed on the same
 six moves. With key 2 the new controller reached 0.285 m/s including
 starts and reversals. It missed the original heading by 7.24° at the
@@ -104,6 +111,17 @@ error **increased** from 14.9 to 20.7°/s and wall contact rose from zero
 to 39 control ticks. The improved ending heading hides visible oscillation.
 On development, wall jump into drive also fell from 5/16 with the earlier
 gyro1 controller to 2/16 with Drive10. Neither met the reliability target.
+
+## Optional experiment for straight walking
+
+Run `.venv/bin/python -m mobility.walking_pilot` and press **2** to
+try the separate Straight controller. It applies heading correction when
+translating and clears the correction on a deliberate low-speed turn.
+On 128 ten-movement routes without turns, mean ending heading error fell
+from 5.82° to 0.91°. On [100 routes with deliberate turns](ROUTES.md)
+it rose from 1.73° to 3.39°, even though all 100 routes met the driving
+gates. This experiment has no full held-out evaluation. Use
+`./drive-spider` for the evaluated controller.
 
 ## Inspect successes and failures
 
@@ -144,8 +162,15 @@ compare commands, skills, joint actions, positions and velocities.
   at the configured friction without another support. The measured dynamic
   entries also fell short. These bounds leave other entries unresolved.
 
-The next experiment should measure whether changing support earlier in
-the step can keep a loaded toe down through handoff with enough joint
-speed left for steering. Check the first loss of contact on every running
-jump. Keep the current benchmark as a regression suite and reserve new
-unseen trials before testing any replacement.
+At least one tip reported contact after every upright interval with a gap in the
+separate [sensor study](FORECAST.md). A lit switch means a foot touched
+during the previous 20 ms. It cannot confirm support right now. Four
+consecutive sensor samples predicted upcoming gaps well in straight runs.
+Briefly lowering all five legs reduced gaps over the first 20 ms, with
+no lasting improvement over 200 ms.
+
+The next experiment should coordinate the incoming and outgoing feet
+across a full step, using that history to predict both support and yaw
+while preserving joint speed for steering. Check the first loss of
+contact on every running jump. Keep the current benchmark as a regression
+suite and reserve new unseen trials before testing any replacement.
