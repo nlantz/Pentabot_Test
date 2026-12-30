@@ -514,3 +514,59 @@ aligned with the command to cover the gaps between pairs.
 python -m mobility.relay relay1 --seed 1116255 --workers 3 --population 44 --trials 16 --generations 55 --patience 10
 python -m mobility.curvature curvature1 --seed 1118420 --workers 3 --population 32 --trials 21 --generations 42 --patience 9
 ```
+
+## E23 · Random driving, inverted extension and jump preparation
+
+Coast1 achieved a long first flight on 46/72 presses, compared with 71/72
+if later flights were included. Only first departures count. Session score
+4/16 versus 5/16 for Return1. Reject. Test returning the feet through a
+cubic deceleration with separate gains for loaded and returning legs.
+Flip5 resulted in 100/100 longer hops averaging 23.9 mm of COM rise, preceded
+by 1 ms first departures averaging .223 mm. Zero valid jumps. At training
+index 5712 the first loss of contact occurred 36 ms after the press, with
+19.7 micrometers of clearance and +.16 m/s body velocity. Multiple tips
+were loaded again by 40 ms. Test an alternative inverted idle stance that
+keeps the lower leg nearly horizontal and extends the knee under a bent
+upper leg, avoiding the almost straight leg during the initial impulse.
+
+The tied leg actor stopped improving after 60 rounds, with 12 more rounds
+as a plateau check. Its 589,824 training steps ended with best fixed
+score −.39994. The 36-trial upright run check improved to .942 m/s,
+.205 rad/s and 343.5 ms total loss of support, still 0 sustained passes.
+A single command trace can give a misleading picture of net yaw. The
+new random route test issues ten commands with varied brakes and reversals,
+including turns and inverted starts. Over 48 drives without any wall touches,
+mean absolute endpoint heading errors were 29.95° (Puppet9), 4.97° (Braked),
+5.71° (Stabilized), 32.65° (Legs-first), 4.34° (Cloud) and 4.87° (Bracedlegs).
+Cloud used the earlier tied actor and 40% feedback strength. Its steady
+speed error was .112 m/s vs .107 for Puppet9. Try the later PPO checkpoint
+with several feedback strengths. These are development probes only.
+
+```sh
+python -m mobility.gather gather1 --workers 2 --population 26 --trials 18 --seed 1114362 --generations 30 --patience 7
+python -m mobility.driving puppet9 braked stabilized legs-first cloud bracedlegs --count 48 --workers 2
+python -m mobility.driving legs1 ppo3 gyro1 gyro2 gyro3 --count 48 --workers 2
+python -m mobility.perch flip6 --seed 1119823 --workers 2 --population 26 --trials 20 --generations 32 --patience 8
+```
+
+## E24 · Combining learned and classical steering
+
+The 60th PPO checkpoint combined with Rebound2 (PPO3) reduced steady route
+speed error to .097 m/s. With 24%, 45% and 71% of the additional heading
+feedback (Gyro1, Gyro2, Gyro3), the endpoint errors fell from 29.2° to
+6.0°, 4.4° and 4.4° respectively. The 24% variant had .107 m/s speed error
+and a 7.43° mean peak tilt, with no wall touches in 48 drives. On the user
+recording it gave .858 m/s with 5.88° net yaw, versus .826 and 5.38° at 45%.
+Use the 24% candidate in a complete validation. In the 64-command run screen
+it achieved .925 m/s but still had 338 ms mean total loss of support and
+0/64 sustained passes. Gather1 achieved 35/72 first departures over 60 ms
+and 3/16 live sessions. Reject it. Try an earlier push on deflected-stick
+jumps. A separate shared PPO experiment corrects foot placement at intermediate
+speeds, progressing from .405–.545 m/s to .405–.700 m/s over 32 rounds.
+The inverted and upright training probes use the full range throughout.
+
+```sh
+python -m mobility.benchmark gyro1 --workers 4
+python -m mobility.train_shared gyro1 feet1 --mode feet --rounds 160 --patience 18
+python -m mobility.spring spring1 --workers 3 --population 36 --trials 24 --seed 1111265 --generations 48 --patience 9
+```

@@ -143,6 +143,12 @@ def reach(d):
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
         target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "perch" in d.params and sign < 0 and not getattr(g, "stood_up", False):
+            from .perch import crouch
+
+            base = crouch(g, d.params["perch"])
+            base[::3] += target[::3]
+            return base
         if "rollout" in d.params and sign < 0:
             k = np.asarray(d.samples["encoders"]["value"][2:15:3])
             cap = -d.params["rollout"]["catch"] - 0.5 * (k - 0.12)

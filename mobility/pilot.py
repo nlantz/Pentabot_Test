@@ -69,6 +69,11 @@ class Puppet(Controller):
             from .shared import LocalActor
 
             self.shared = LocalActor(params["shared"])
+        self.feet = None
+        if "feet" in params:
+            from .feet import FootActor
+
+            self.feet = FootActor(params["feet"])
         self.residual = None
         if "ppo" in params:
             from .residual import Residual
@@ -113,7 +118,11 @@ class Puppet(Controller):
                 if self.residual:
                     obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
                 offset = self.shared.adjust(self) if self.shared else None
+                if self.feet:
+                    self.feet.prepare(self)
                 target = self.gait.target(self.move, self.yaw, self.samples)
+                if self.feet:
+                    target = self.feet.correct(self, target)
                 if offset is not None:
                     target += offset
                 if self.residual:
@@ -143,7 +152,8 @@ class Puppet(Controller):
             self.reference = np.clip(self.reference + action * self.config["slew"], *self.limits.T)
             if "smooth" in self.params:
                 from .shape import increments
-                return increments(self,action)
+
+                return increments(self, action)
             return action
         if driving:
             if self.residual:

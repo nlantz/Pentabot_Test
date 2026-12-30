@@ -48,9 +48,11 @@ class Policy(ActorCriticPolicy):
 
 
 class Env(gym.Env):
-    def __init__(self, base):
+    def __init__(self, base, mode="shared"):
         self.plant = Plant()
-        self.config = dict(base, shared=[])
+        self.mode = mode
+        self.config = {**base, mode: []}
+        self.ceiling = 0.70
         self.action_space = gym.spaces.Box(-1.0, 1.0, (15,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (WIDTH * 5,), np.float32)
 
@@ -74,6 +76,7 @@ class Env(gym.Env):
             clearance=rng.uniform(0.002, 0.009),
         )
         self.d = self.plant.driver
+        self.streak = 0
         self.n = 0
         self.t = 0
         self.remaining = 0
@@ -87,16 +90,21 @@ class Env(gym.Env):
             r = self.np_random
             theta = r.uniform(-np.pi, np.pi)
             self.axis = np.array([np.cos(theta), np.sin(theta)])
-            self.speed = 1.0 if r.random() < 0.6 else r.uniform(0.65, 1.0)
+            if self.mode == "feet":
+                self.speed = r.uniform(0.405, self.ceiling)
+            else:
+                self.speed = 1.0 if r.random() < 0.6 else r.uniform(0.65, 1.0)
             self.move = tuple(self.axis * self.speed)
             self.yaw = r.uniform(-1.0, 1.0) if r.random() < 0.17 else 0.0
             self.remaining = int(r.integers(35, 113))
-        return self.d.shared.features(
-            self.d, self.move, self.yaw, self.plant.w.sensors.inspect()
-        ).ravel()
+        return (
+            getattr(self.d, self.mode)
+            .features(self.d, self.move, self.yaw, self.plant.w.sensors.inspect())
+            .ravel()
+        )
 
     def step(self, action):
-        self.d.shared.command = action
+        getattr(self.d, self.mode).command = action
         self.plant.act(Command(0.02 * self.t, self.move, self.yaw))
         x = self.plant.summary[2:62].reshape(-1, 3)
         along = (x[:, :2] @ self.axis - self.speed) / 0.2
@@ -116,6 +124,15 @@ class Env(gym.Env):
             - 0.07 * np.linalg.norm(self.plant.w.data.qvel[3:5])
             - 0.03 * np.mean(action**2)
         )
+        if self.mode == "feet":
+            stable = (abs(along) < 0.75) & (abs(side) < 0.88) & (abs(err) < 0.94) & (gap == 0.0)
+            self.streak = min(28, self.streak + 1) if stable.all() else 0
+            value += (
+                0.20 * stable.all()
+                + 0.015 * self.streak
+                - 0.09 * min(abs(err).max() ** 2, 4.0)
+                - 0.18 * gap.max()
+            )
         self.remaining -= 1
         self.n += 1
         self.t += 1
@@ -144,17 +161,18 @@ def main():
     parser.add_argument("--steps", type=int, default=8192)
     parser.add_argument("--rounds", type=int, default=80)
     parser.add_argument("--patience", type=int, default=12)
+    parser.add_argument("--mode", choices=["shared", "feet"], default="shared")
     args = parser.parse_args()
     torch.set_num_threads(1)
     root = Path("runs/mobility/ppo") / args.name
     root.mkdir(parents=True, exist_ok=True)
     path = root / "progress.json"
     base = settings(args.base)
-    env = Env(base)
-    probe = Env(base)
+    env = Env(base, args.mode)
+    probe = Env(base, args.mode)
     if path.exists():
         state = json.loads(path.read_text())
-        if state["base"] != base:
+        if state["base"] != base or state["stage"] != args.mode:
             raise ValueError("Unexpected base gait")
         model = PPO.load(root / f"policy-{state['round']}.zip", env=env, device="cpu")
     else:
@@ -171,10 +189,12 @@ def main():
         )
         before = check(probe, [])
         state = dict(
-            base=base, stage="shared", initial=before, best=before, round=0, best_round=0, history=[]
+            base=base, stage=args.mode, initial=before, best=before, round=0, best_round=0, history=[]
         )
         print("reference", before, flush=True)
     for j in range(state["round"] + 1, args.rounds + 1):
+        if args.mode == "feet":
+            env.ceiling = min(0.70, 0.54 + 0.005 * j)
         t = time.monotonic()
         model.set_random_seed(1101254 + j)
         model.learn(args.steps, reset_num_timesteps=False)
@@ -189,7 +209,7 @@ def main():
         model.save(root / f"policy-{j}.zip")
         if score > state["best"] + 0.0005:
             state.update(best=score, best_round=j)
-            save(root / "best.json", dict(base, shared=w))
+            save(root / "best.json", {**base, args.mode: w})
         data = dict(steps=model.num_timesteps, score=score, seconds=time.monotonic() - t)
         state["history"].append(data)
         state["round"] = j

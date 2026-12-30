@@ -35,6 +35,13 @@ class Stride:
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
+            if "perch" in p:
+                if any(move) or yaw or np.mean(q[:, 2]) < -0.05:
+                    self.stood_up = True
+                if not getattr(self, "stood_up", False):
+                    from .perch import crouch
+
+                    return crouch(self, p["perch"])
             if "rest" in p:
                 if any(move) or yaw or np.mean(q[:, 2]) < -0.05:
                     self.stood_up = True
