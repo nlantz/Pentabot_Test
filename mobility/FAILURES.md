@@ -1,4 +1,4 @@
-# drive7 · physical failure analysis
+# drive10 · physical failure analysis
 
 Live reruns of 16 development trials per row. Counts overlap and give no additional passes. For each velocity, yaw and contact column, count trials with the required 500 ms interval. Separate intervals can occur at different times. Velocity includes lateral error. Contact gaps and milliseconds are means per command. The last two columns group unsupported milliseconds by maximum clearance during each gap.
 
@@ -21,7 +21,7 @@ For running, the last column counts trials averaging at least 0.8 m/s during the
 | directional | 0 | 0 | 16 | 16 | 16 | — |
 | running | 0 | 16 | 0 | 0 | 16 | 16 |
 | inverted_jump | 0 | 0 | 16 | 16 | 16 | — |
-| landing_drive | 0 | 1 | 15 | 15 | 16 | — |
+| landing_drive | 0 | 0 | 16 | 16 | 16 | — |
 
 Contact and release refer to the measured wall attempt. Landing on release requires leaving the wall in the air and subsequently settling.
 

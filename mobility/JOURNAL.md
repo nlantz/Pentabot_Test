@@ -1340,3 +1340,29 @@ python -m mobility.recheck --workers 4
 python -m mobility.forecast --workers 2
 python -m pytest -q --tb=short
 ```
+
+All 219 tests passed in 284.64 s with two Gymnasium warnings for infinite
+bounds. The manifest verified 171 files. No change to the frozen robot,
+code for either benchmark, score configuration or controller. The 192
+additional keyboard jump tests took 516 s with two workers. Each upright
+speed passed 32/32 and each inverted speed passed 30/32. The eight long
+[stress drives](ENDURANCE.md) completed 1,024 input segments across 897.12
+simulated seconds. Maximum tilt was 25.9° after mixed inputs in the
+inverted obstacle scene. These drives test authority, never earn score
+credit and do not imply all maneuvers worked.
+
+## E51 · Local response of the running gait
+
+If contact loss is caused simply by retracting the toes too far, a small
+increase in downward reference should reduce gaps without disrupting yaw.
+Compare that response on all legs, legs with a latched switch and the
+complement. Also measure raising the reference, and a shoulder sweep
+against sensed rotation. Use 512 separate approaches per orientation and
+the same randomized intervention timing in each matched group. One 8 mrad
+reference adjustment within existing limits, then return to ordinary
+feedback. No settings will be selected from this sensitivity measurement.
+Use the training plant, never the final test inputs.
+
+```sh
+python -m mobility.response --workers 1
+```

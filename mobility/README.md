@@ -65,6 +65,25 @@ lower bound above 95%. Four rows test command handling alone.
 | Mixed continuous sessions upright, inverted | 82, 52 |
 | No second press, early press, late press, cancel | 100 each |
 
+### How the walk changed
+
+Each column averages the eight bearings with the same 0.30 m/s request.
+The load range gives the smallest and largest individual foot shares
+of floor impulse across these trials. It includes settling. Response
+measures the first time forward speed reached 30% of the request.
+
+| Measurement | Original, 128 development | Drive10, same 128 | Drive10, 800 held out |
+|---|---:|---:|---:|
+| Forward speed (m/s) | 0.098 | 0.300 | 0.300 |
+| Mean absolute lateral speed (m/s) | 0.035 | 0.017 | 0.017 |
+| Mean absolute yaw rate (rad/s) | 0.077 | 0.043 | 0.043 |
+| Slip (m/s) | 0.022 | 0.012 | 0.012 |
+| Longest uninterrupted tracking (s) | 0.199 | 1.481 | 1.462 |
+| Initial response (ms) | 44.6 | 67.8 | 67.7 |
+| Load range | 9.5–30.3% | 17.4–23.0% | 17.4–23.0% |
+
+### Where it falls short
+
 A standing hop averaged **10.62 mm of center-of-mass rise**.
 The separate one-meter clearance objective remains unmet. A 1 m/s
 upright request averaged 0.928 m/s, yet the longest interval with

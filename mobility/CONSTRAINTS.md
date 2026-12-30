@@ -1,10 +1,10 @@
-## drive7 · all 16 development starts per case
+## drive10 · all 16 development starts per case
 
 Triples give minimum, median and maximum. All bounds use the assumptions in [the mechanical analysis](LIMITS.md). Actual work covers the full 240 ms motor window, including any work after departure.
 
 | Case | Kinetic energy at press J | Positive work J | Ideal maximum COM height m | Deficit at 1 m J |
 |---|---|---|---|---|
-| obstacle_standing | 0.000 / 0.000 / 0.000 | 1.778 / 1.896 / 1.927 | 0.778 / 0.778 / 0.779 | 4.341 / 4.351 / 4.354 |
+| obstacle_standing | 0.000 / 0.000 / 0.000 | 1.779 / 1.892 / 1.936 | 0.778 / 0.778 / 0.779 | 4.341 / 4.351 / 4.354 |
 | obstacle_running | 0.912 / 1.093 / 1.443 | 3.043 / 3.344 / 3.604 | 0.828 / 0.837 / 0.856 | 2.817 / 3.195 / 3.381 |
 
 The reach calculation grants a brace permission to drop its COM all the way to floor height. A climb still requires 180 mm of rise. Positive shortfall means the two walls alone would carry the COM too far out of the corner even under these generous assumptions. A nonpositive shortfall is inconclusive. Each trial contributes the smallest shortfall across all of its qualifying onsets. Missing contact contributes no bound and remains a failed trial.
