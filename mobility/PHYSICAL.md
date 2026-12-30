@@ -161,7 +161,7 @@ Flight statistics use only the first detected departure. The count column shows 
 | arc_jump | 0/16 | 0 | — | — | 0 | — | — | — | — |
 | run_landing | 0/16 | 0 | — | — | 0 | — | — | — | — |
 
-## drive7 · validation
+## drive10 · validation
 
 Measurements include unsuccessful trials. Segment averages weight each driver input equally. Tracking, lateral and yaw error use the steady part of each input. Response excludes inputs that never responded, listed in the last column. A sustained interval requires ground contact and all instantaneous tracking bounds.
 
@@ -240,11 +240,11 @@ Peak tilt is the average of per-trial maxima. Jerk proxy is RMS joint angle seco
 | walk270 | 1.17 | 0.229 | 0.0147 | 0.0000 | 0.0000 | 8.67 | 16.8 | 0.0 | 20.8 · 20.5 · 20.8 · 19.8 · 18.2 |
 | walk315 | 1.09 | 0.222 | 0.0146 | 0.0000 | 0.0000 | 8.72 | 17.1 | 0.0 | 20.2 · 20.1 · 20.7 · 21.0 · 18.0 |
 | standing | 1.22 | 0.020 | 0.0134 | 0.0020 | 0.0000 | 6.64 | 15.4 | 0.0 | 19.6 · 20.3 · 19.9 · 19.9 · 20.3 |
-| directional | 2.13 | 0.104 | 0.0147 | 0.0025 | 0.0000 | 7.40 | 17.0 | 0.0 | 18.5 · 22.8 · 17.0 · 22.1 · 19.6 |
+| directional | 2.10 | 0.102 | 0.0147 | 0.0024 | 0.0000 | 7.37 | 17.0 | 0.0 | 18.5 · 22.7 · 17.1 · 22.0 · 19.7 |
 | running | 3.84 | 0.316 | 0.0231 | 0.0179 | 0.0000 | 12.48 | 36.3 | 0.0 | 19.3 · 20.8 · 19.4 · 20.1 · 20.4 |
-| obstacle_standing | 2.38 | 0.108 | 0.0147 | 0.0020 | 0.0000 | 7.31 | 16.8 | 0.0 | 18.9 · 22.0 · 17.8 · 21.7 · 19.7 |
+| obstacle_standing | 2.33 | 0.107 | 0.0147 | 0.0021 | 0.0000 | 7.32 | 16.8 | 0.0 | 18.9 · 21.9 · 17.9 · 21.6 · 19.7 |
 | obstacle_running | 3.65 | 0.292 | 0.0228 | 0.0179 | 0.0000 | 12.44 | 36.2 | 0.0 | 20.2 · 19.9 · 19.8 · 20.3 · 19.9 |
-| landing_drive | 2.30 | 0.269 | 0.0196 | 0.0024 | 0.0000 | 10.32 | 23.7 | 0.0 | 20.5 · 19.6 · 19.7 · 21.0 · 19.2 |
+| landing_drive | 2.26 | 0.266 | 0.0195 | 0.0024 | 0.0000 | 10.30 | 23.7 | 0.0 | 20.5 · 19.6 · 19.7 · 21.0 · 19.2 |
 | inverted_jump | 1.09 | 0.075 | 0.0099 | 0.0316 | 0.0000 | 7.58 | 17.4 | 0.0 | 15.7 · 23.5 · 18.8 · 18.6 · 23.5 |
 | wall | 6.11 | 0.270 | 0.0170 | 0.0187 | 0.0002 | 9.92 | 27.1 | 0.8 | 19.0 · 20.8 · 18.7 · 20.6 · 20.9 |
 | no_second | 5.52 | 0.265 | 0.0167 | 0.0294 | 0.0001 | 9.62 | 26.4 | 1.1 | 18.9 · 20.9 · 18.6 · 19.8 · 21.8 |
@@ -297,11 +297,11 @@ Flight statistics use only the first detected departure. The count column shows 
 | Movement | Passes | Departures | COM rise mm | Air ms | Controlled | Recovery ms | Wall Ns | Wall J | Two-wall hold ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | standing | 16/16 | 16 | 10.87 | 159.4 | 16 | 53.8 | — | — | — |
-| directional | 16/16 | 16 | 12.38 | 134.1 | 16 | 205.7 | — | — | — |
+| directional | 16/16 | 16 | 12.32 | 134.0 | 16 | 206.8 | — | — | — |
 | running | 0/16 | 16 | -0.03 | 1.1 | 0 | 448.2 | — | — | — |
-| obstacle_standing | 0/16 | 16 | 12.41 | 133.9 | 16 | 208.0 | — | — | — |
+| obstacle_standing | 0/16 | 16 | 11.57 | 125.6 | 15 | 217.0 | — | — | — |
 | obstacle_running | 0/16 | 16 | -0.02 | 1.0 | 0 | 442.6 | — | — | — |
-| landing_drive | 15/16 | 16 | 11.68 | 125.8 | 15 | 186.2 | — | — | — |
+| landing_drive | 16/16 | 16 | 12.35 | 133.7 | 16 | 174.1 | — | — | — |
 | inverted_jump | 16/16 | 16 | 11.54 | 124.1 | 16 | 12.1 | — | — | — |
 | wall | 4/16 | 16 | 5.97 | 71.6 | 8 | 732.4 | 0.313 | 0.056 | — |
 | no_second | 16/16 | 16 | 9.24 | 88.3 | 6 | 706.2 | 0.000 | 0.000 | — |

@@ -1,0 +1,11 @@
+{
+  "purpose": "Additional continuous input audit only. No selection or official credit.",
+  "modes": ["idle", "crawl", "walk", "run", "turn", "arc", "fast_arc", "jump", "directional", "double", "brace", "climb", "cancel"],
+  "seed": 8900000,
+  "routes": 8,
+  "length_ticks": [62, 87],
+  "first": "idle",
+  "scope": "All 156 distinct ordered changes per route, without respawning, seeking walls or dropping poor approaches. Alternate upright and inverted starts and both arenas.",
+  "measurement": "Count target segments meeting v1 drive_check or original hold or wall verdict. Jumps require controlled flight, rise and v1 direction or in-place progress, within onset. Double requires first flight and wall verdict. Cancel requires return to drive and idle drive_check. Report target only as a diagnostic, separately from the official complete sequence scores.",
+  "checks": "No unrequested launch, second push, brace or climb. Report all input changes, including irrecoverable approaches. Never tune the locked policy against this audit."
+}
