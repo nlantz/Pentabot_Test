@@ -16,6 +16,9 @@ def selected(name):
 def assemble(parent, parts):
     cfg = selected(parent)
     for slot, reference in parts.items():
+        if reference == "drive10":
+            cfg[slot] = reference
+            continue
         name, _, key = reference.partition(":")
         source = selected(name)
         cfg[slot] = source[key or slot]

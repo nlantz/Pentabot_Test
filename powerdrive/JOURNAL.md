@@ -205,3 +205,34 @@ seconds). Keep that setting out of the default pilot. Test a smaller
 extension for launches during a turn and a different curve for each
 wall-reaching leg. The upright first-departure curriculum stopped at
 generation 20 after 796 s with 34/36 short screen successes.
+
+## Loaded stride and timed tuck
+
+The abbreviated takeoff screen for the inverted branch reached 86%
+on 36 trials at generation 20. Stopped at generation 26 (849 s) to
+start contact training. The inverted directional optimizer reached
+24/24 in several screens, then stopped at generation 22 (564 s).
+The lower pulse while turning (stepoff) avoided ceiling contact but
+passed only 7/16. The next export keeps the original turn launch.
+Walking and arc jumps reached 15/16 and 14/16, respectively. Inverted
+landing drive reached 13/16. The running search conditions leg commands
+on the current phase using measured angles and angular speeds. The driver
+can press during an unsupported running phase. Force still requires a real
+landing and the first departure is measured from the actual button edge.
+
+```sh
+python -m powerdrive.learn bridge powerdrive/recipes/bridge.json --workers 2 --generations 90
+python -m powerdrive.learn running1 powerdrive/recipes/running.json --workers 2 --generations 62
+python -m powerdrive.evaluate stepoff --cases turn_jump walking_jump arc_jump inverted_landing inverted_directional wall inverted_wall wall_drive inverted_no_second no_second --workers 2
+python -m powerdrive.combine bound stepoff aim=range1/g0020 mobile=contact/g0000 inverted_mobile=contact_inverse/g0005 turning=drive10
+```
+
+range1 stopped at generation 21 (633 s). Generation 20 traveled 0.912 m
+on average in the 28-trial directional screen with 0.982 m peak low point.
+A useful range alone cannot fit the 0.22 m gap above the obstacle. Test
+sweeping the limbs to either side during flight, with no sensor input about
+the obstacle. The training surrogate projects the body and link extents
+onto the stick direction after each 20 ms tick in ordinary empty-arena
+jumps. It estimates shortfalls at three distances in the travel direction.
+Only an actual obstacle trial with all original collisions and substep
+checks can count as crossing.

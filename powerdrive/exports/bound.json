@@ -1,0 +1,9 @@
+{
+  "parent": "stepoff",
+  "parts": {
+    "aim": "range1/g0020",
+    "mobile": "contact/g0000",
+    "inverted_mobile": "contact_inverse/g0005",
+    "turning": "drive10"
+  }
+}

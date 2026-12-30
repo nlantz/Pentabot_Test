@@ -171,6 +171,10 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i, *metrics = args
     try:
+        if metrics and metrics[0] == "clearance":
+            from .clearance import measure
+
+            return measure(p, key, i)
         if metrics and metrics[0] == "takeoff":
             from .launch_screen import measure
 
@@ -180,6 +184,8 @@ def sample(args):
 
             return measure(p, key, i)
         row = screen(p, key, i)
+        if metrics and metrics[0] == "running":
+            row[0] += 2 * min(0.3, row[6]) - 0.4 * min(1.0, row[3]) - row[5]
         if metrics and metrics[0] == "range":
             row[0] += 8 * min(1.0, row[6]) - 5 * max(0, row[6] - 1.05) - 1.5 * row[5]
         return row

@@ -29,7 +29,33 @@ class Powered(Puppet):
         if cmd.cancel or cmd.climb or cmd.brace:
             self.maneuver = False
         if not self.maneuver:
-            obs = super().request(cmd, sensors)
+            sprint = (
+                "running" in self.p and np.linalg.norm(self.gait.velocity[:2]) > 0.72 and any(cmd.move)
+            )
+            # An ongoing run can have a brief unsupported phase. Start the
+            # requested extension on that edge, even in the swing phase.
+            # It can propel the body only if the feet actually find support.
+            prepare = (
+                sprint
+                and cmd.jump
+                and not cmd.cancel
+                and not cmd.brace
+                and not cmd.climb
+                and cmd.t - self.jumped >= self.config["launch_s"] + self.config["flight_s"]
+                and not any(sensors.inspect()["switches"]["value"])
+            )
+            if prepare:
+                from dataclasses import replace
+
+                obs = super().request(replace(cmd, jump=False), sensors)
+                self.active = "launch"
+                self.jumped = cmd.t
+                self.direction = cmd.move
+                self.airborne = False
+                self.pushed = -10.0
+                self.history.append(dict(t=cmd.t, skill="launch", status="accepted"))
+            else:
+                obs = super().request(cmd, sensors)
             if self.active != "launch" or self.jumped != cmd.t:
                 return obs
             self.sign = 1 if self.samples["imu"]["value"][2] <= 0 else -1
@@ -44,11 +70,15 @@ class Powered(Puppet):
                 and not self.inverted
                 and np.linalg.norm(self.gait.velocity) > 0.07
             ):
+                if self.p.get("turning") == "drive10":
+                    return obs
                 self.j = self.p.get("turning", self.j)
             if self.motion > 0.075 and any(self.bearing):
                 self.j = self.p.get("inverted_mobile" if self.inverted else "mobile", self.j)
             elif any(self.bearing):
                 self.j = self.p.get("inverted_aim" if self.inverted else "aim", self.j)
+            if sprint:
+                self.j = self.p["running"]
             self.maneuver = True
             self.touched = False
             self.base = self.reference.copy()
@@ -178,6 +208,10 @@ class Powered(Puppet):
             # Extend from the current commanded stance. Match mirrored
             # knees even on the elbow-down inverted branch.
             start = self.load.reshape(5, 3)
+            if "momentum" in j:
+                from .running import extend
+
+                return extend(self, j, start, k, amount)
             end = start.copy()
             a = min(1.0, k)
             pitch = j["burst"] + a * j["extra"]
@@ -228,6 +262,15 @@ class Powered(Puppet):
         xy = j["rest"] * radial + length * f[:, None] * v
         if "align" in j:
             xy += j["align"] * f[:, None] * (v - radial)
+        if (
+            self.active == "flight"
+            and self.pushed < self.jumped
+            and self.time - self.jumped < j.get("tuck_time", 0)
+            and "fold" in j
+        ):
+            from .fold import tuck
+
+            return tuck(self, j)
         if self.active == "flight" and self.time - self.jumped < j.get("tuck_time", 0):
             return self.pose(xy, j["tuck_depth"] - f * j["lift"])
         return self.pose(xy, j["catch"] - f * (j.get("high", j["lift"]) if push else j["lift"]))
