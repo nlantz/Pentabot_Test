@@ -27,6 +27,13 @@ repeats the frozen servo equations in C with the same MuJoCo library.
 The test suite compares live and accelerated states and energy. The official
 score always runs the Python workbench simulation.
 
+To build a new copy of Drive10 from the retained exports and drive it, run
+
+```sh
+python -m mobility.package fresh_build --positive --curve bend2 --post post1 --tangent loft4 --elevated --roll shift1 --heading direct1 --bearing-gain 1 --inverted-gain .90
+./drive-spider fresh_build
+```
+
 ## Training from saved starting points
 
 Each block below is independent. These commands use new run names and the
@@ -111,11 +118,14 @@ do
   python -m mobility.extra "$model" --workers 6
 done
 python -m mobility.audit "$name" --workers 3
-python -m mobility.benchmark "$name" --workers 6 --split final
-python -m mobility.extra "$name" --workers 6 --split final
+python -m mobility.benchmark "$name" --workers 7 --split final
+python -m mobility.extra "$name" --workers 7 --split final
 python -m mobility.matrix
 python -m mobility.quality "$name" --split final
 python -m mobility.endurance "$name" --count 8 --segments 128 --workers 3
+python -m mobility.range_test "$name" --impact --workers 6
+python -m mobility.range_test "$name" --workers 6
+python -m mobility.forecast --workers 2
 ```
 
 The [matrix](MATRIX.md) compares each case with the original. Its generator
@@ -123,3 +133,10 @@ checks the controller, scenario and exact expected seed for every row. It
 writes a gzip archive of JSON Lines that includes failures and physical metrics.
 Timing depends on CPU load. Repeated runs may have small numerical differences
 on other simulator builds or machines.
+
+To independently check the two development columns directly against the
+published archive, run `python -m mobility.recheck --workers 4`. This
+re-simulates 2,304 trials even if all local result caches are present.
+Run it before regenerating the matrix if you want to compare with the
+original checked-in records. The forecast command is an offline diagnostic.
+It never supplies inputs to the controller or changes a movement score.

@@ -1316,3 +1316,27 @@ later hop. The [physical results](PHYSICAL.md) include all attempts.
 The final set is spent. Keep it out of all training and selection.
 Further measurements will test reproducibility and the causes of support
 loss using separate inputs. Any future replacement needs a new holdout.
+
+## E50 · Reproducibility, controls and support sensing
+
+The hypothesis is that the 50 Hz decisions hide short breaks in support
+and peaks in yaw. Compare forecasts from command and phase alone, then
+add latched contacts, IMU, encoders and three earlier measurements.
+Use an offline classifier trained on 384 separate drives per orientation
+and tested on 128 new drives each. Start at 9400000 and 9410000. No final
+inputs and no connection from the estimator to the controller.
+
+Independently verify the reported validation outcomes, including the original
+before the log optimization. Replay all 2,304 archived development inputs in
+fresh simulations with the current logger and compare every scored field.
+Test keyboard presets, plus and minus, forward movement and held jump edges
+in the offscreen Qt window. Exercise the recorded-state viewer through all
+frames of the sideways walk, failed wall drive, successful continuous session,
+inverted hop and both versions of the recorded human inputs. All six loaded
+and advanced through their final frames.
+
+```sh
+python -m mobility.recheck --workers 4
+python -m mobility.forecast --workers 2
+python -m pytest -q --tb=short
+```

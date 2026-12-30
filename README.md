@@ -4,8 +4,9 @@
 
 After the Ubuntu and workbench setup below, run `./drive-spider` from the
 repository root. Press **2** for a 0.30 m/s walk, use **WASD** to move and
-**Q/E** to turn. The default speed request is 1 m/s. Full-speed running,
-wall jumps and corner moves are still unreliable.
+**Q/E** to turn. The default speed request is 1 m/s. Drive10 passed all
+800 held-out walks at 0.30 m/s. Running, wall jumps, corner moves and
+one-meter jumps missed their targets. See the [movement matrix](mobility/MATRIX.md).
 See the [driver guide, experiment journal and movement tests](mobility/README.md).
 
 ## Simulation workbench

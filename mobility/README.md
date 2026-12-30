@@ -1,17 +1,26 @@
 # Drive the spider
 
-From the repository root run `./drive-spider` using the local Python environment.
-Use `./drive-spider --inverted` for an inverted start or
-`./drive-spider --scene obstacle` to drive in the configured obstacle arena.
+From the project root, after [installing the workbench](../README.md#simulation-workbench), run
 
-The selected default is `drive10`. The controller has limited
-jump height, intermittent floor contact at speed and unreliable wall and corner
-maneuvers. The evaluation is in progress. No final result has been claimed.
+```sh
+./drive-spider
+```
+
+**Press 2 first**, then use WASD. The white axis on the body points forward.
+This selects the tested 0.30 m/s walk. The default remains the configured
+1 m/s request, where the robot runs unevenly. Release movement keys to stop.
+The display reports the request and gyro reading. A connected gamepad
+retains its analog profile and full range.
+
+Use `./drive-spider --inverted` for an upside-down start or
+`./drive-spider --scene obstacle` for the one-meter obstacle. Both options
+can be combined. Drive10 is the default in this launcher. The separate
+workbench still opens its own saved training checkpoints.
 
 | Input | Request |
 |---|---|
-| W, A, S, D | Move along the white forward axis, left, backward or right in the body frame |
-| 1, 2, 3 | Keyboard speed of 0.12, 0.30 or 1.00 m/s. The default is 1.00 |
+| W, A, S, D | Forward, left, backward, right relative to the body |
+| 1, 2, 3 | Set keyboard speed to 0.12, 0.30 or 1.00 m/s |
 | + and − | Change keyboard speed by 0.05 m/s |
 | Q, E | Turn, optionally while translating |
 | J | Jump from support, with the movement stick setting the direction |
@@ -19,20 +28,99 @@ maneuvers. The evaluation is in progress. No final result has been claimed.
 | Hold B or C | Brace or climb toward the stick direction |
 | X | Cancel |
 | Space, L, F | Pause, slow time, change camera |
-| R, V | Start a new drive, play the current recording |
+| R, N | Begin a new drive with the same seed or a new one |
+| V | Watch the current recording or return to live control |
+| Esc | Close and save the current drive under runs/ |
 
-Start with **2** for walking. Release movement keys to stop. The analog gamepad
-retains the existing profile and speed range. There is no navigation to walls,
-snap-to-corner, automatic wall jump or automatic bracing. Tip switches cannot
-label the surface. A badly timed second press can fail. The controller uses
-encoders, binary switches, gravity direction and angular velocity.
+The driver chooses the approach and timing. A directional jump reaches
+toward the requested bearing. Without a second press the controller
+doesn't request a wall push. The feet can still rebound from contact.
+Tip switches cannot identify a surface. An early, late or misdirected
+press can fail. A brace or climb requires an explicit hold. The robot
+doesn't seek a wall, move itself to a corner or jump to avoid a collision.
 
-The [journal](JOURNAL.md), [compute ledger](COMPUTE.md), [development matrix](DEVELOPMENT.md)
-and [physical estimates](LIMITS.md) explain the experiments. The original
-robot and policy are under [v1](v1). All scores come from the live stepping
-path, with separate accelerated training probes.
+## What to expect
 
-To inspect a recorded trajectory, for example, run
-`./drive-spider --replay mobility/replays/puppet3-walk0-0-pass.json.gz`.
-Each replay names its actual controller. These are saved states from physical
-rollouts. The live driver consumes input and sensor readings only.
+[All 72 movement and command tests](MATRIX.md) have 100 held-out trials
+each, including failures. The two development columns compare the same
+16 inputs per case. The original saved checkpoint had a drive policy
+only. Its missing maneuvers count as failures. The final set was used
+once for Drive10 after [locking the selection](selection.sha256.json).
+43 rows reached 95% observed success. Only 33 had a pointwise 95% Wilson
+lower bound above 95%. Four rows test command handling alone.
+
+| Request or sequence | Held-out successes per 100 |
+|---|---:|
+| Idle, crawl, each of eight 0.30 m/s walking bearings | 100 each |
+| In-place turn, simultaneous walking and turning | 100, 98 |
+| Stop, reverse, direction change at walking speeds | 100 each |
+| All ordered changes among idle, straight, turn and arc | 99–100 each |
+| Tilted settling start, inverted walk, inverted turn | 100 each |
+| Variable analog speed, 1 m/s upright, 1 m/s inverted | 37, 0, 0 |
+| Standing hop, directional hop, landing into drive | 98, 100, 99 |
+| Walking, turning, curving and running jumps | 83, 97, 73, 0 |
+| Inverted hop from fresh start, delayed hop, directional hop | 98, 90, 91 |
+| Wall jump, wall jump into drive | 25, 26 |
+| One-meter clearance, brace, climb and corner combinations | 0 each |
+| Mixed continuous sessions upright, inverted | 82, 52 |
+| No second press, early press, late press, cancel | 100 each |
+
+A standing hop averaged **10.62 mm of center-of-mass rise**.
+The separate one-meter clearance objective remains unmet. A 1 m/s
+upright request averaged 0.928 m/s, yet the longest interval with
+continuous floor contact and all tracking bounds averaged 130 ms.
+The requirement is 500 ms. Mean speed conceals brief losses of contact
+and yaw spikes. The inverted gait changes knee configuration above a
+0.535 m/s request and stays in that branch until reset. Fresh inverted
+jump results do not describe the behavior after running.
+
+On [the same 1,039 human inputs](HUMAN.md), speed rose from 0.256 to
+0.814 m/s and net rotation changed from −15.6° to +0.2°. Absolute yaw
+error **increased** from 14.9 to 20.7°/s and wall contact rose from zero
+to 39 control ticks. The improved ending heading hides visible oscillation.
+On development, wall jump into drive also fell from 5/16 with the earlier
+gyro1 controller to 2/16 with Drive10. Neither met the reliability target.
+
+## Inspect successes and failures
+
+```sh
+./drive-spider --replay mobility/replays/drive10-session-1-pass.json.gz
+./drive-spider --replay mobility/replays/drive10-session-0-fail.json.gz
+./drive-spider --replay mobility/replays/drive10-wall_drive-6-pass.json.gz
+./drive-spider --replay mobility/replays/drive10-wall_drive-0-fail.json.gz
+```
+
+The [replay directory](replays) includes sideways walking, turning while
+moving, inverted driving, several jumps, failed running, obstacle and
+climbing attempts, and the same human inputs on both controllers. Saved
+states are for viewing. Live control and scoring always step physics.
+The [verification tool](evidence.py) re-simulates development inputs to
+compare commands, skills, joint actions, positions and velocities.
+
+## Evidence and reproducibility
+
+* [Training, assembly and evaluation commands](TRAINING.md), [experiment journal](JOURNAL.md)
+  and [compute ledger](COMPUTE.md).
+* [Mechanics and controller design](CONTROL.md), [component removals](ABLATION.md),
+  [actuator saturation](SATURATION.md) and [failure analysis](FAILURES.md).
+* [Original robot, checkpoint and gates](v1), [input generator](suite.py),
+  [scoring code](benchmark.py) and [additional transition definitions](extra-v1.json).
+* [Development comparison](RESULTS.md), [primary final results](FINAL.md),
+  [additional results](EXTRA.md), [physical measurements](PHYSICAL.md)
+  and [all 9,504 per-trial records](trials.jsonl.gz).
+* [Keyboard jump checks](KEYS.md), [continuous stress drives](ENDURANCE.md),
+  [ordered input changes](CIRCUITS.md) and [separate additional routes](ADDITIONAL.md).
+  [Initial geometry checks](SPAWNS.md) found one invalid supplemental
+  route, seed 8900003, starting 89 mm inside the obstacle. All 156 failed
+  changes remain recorded. No official start overlapped.
+* [Mechanical estimates](LIMITS.md) and [Drive10 approach measurements](CONSTRAINTS.md).
+  The ideal 240 ms launch work budget falls short for the measured
+  obstacle starts. Two perpendicular walls cannot support a static hold
+  at the configured friction without another support. The measured dynamic
+  entries also fell short. These bounds leave other entries unresolved.
+
+The next experiment should measure whether changing support earlier in
+the step can keep a loaded toe down through handoff with enough joint
+speed left for steering. Check the first loss of contact on every running
+jump. Keep the current benchmark as a regression suite and reserve new
+unseen trials before testing any replacement.
