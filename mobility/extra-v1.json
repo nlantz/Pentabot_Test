@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "purpose": "Additional live stress tests. No changes or credit transfer to the 54 frozen cases.",
+  "seeds": {"train": 4100000, "validation": 5100000, "final": 6100000},
+  "criteria": "Use the exact existing v1 gates and score function for each mapped movement. For jumping cases the extra approach is an input and has no separate approach-speed threshold. Every case requires 95% of 100 final trials. Same initial pose randomization. Driver inputs are fixed before spawning.",
+  "cases": {
+    "half_turn": "turn",
+    "fast_arc": "arc",
+    "inverted_arc": "arc",
+    "inverted_fast_arc": "arc",
+    "inverted_stop": "stop",
+    "inverted_reverse": "reverse",
+    "run_stop": "stop",
+    "run_reverse": "reverse",
+    "run_change": "change",
+    "throttle": "analog",
+    "warm_inverted": "inverted_jump",
+    "inverted_directional": "directional",
+    "inverted_landing": "landing_drive",
+    "inverted_session": "session",
+    "walking_jump": "directional",
+    "turn_jump": "standing",
+    "arc_jump": "directional",
+    "run_landing": "landing_drive"
+  }
+}
