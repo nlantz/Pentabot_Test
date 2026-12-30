@@ -143,6 +143,11 @@ def reach(d):
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
         target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "tripod" in d.params and sign < 0:
+            g.finished = True
+            k = np.asarray(d.samples["encoders"]["value"][2:15:3])
+            cap = -0.255 - 0.5 * (k - 0.12)
+            target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
         if "perch" in d.params and sign < 0 and not getattr(g, "stood_up", False):
             from .perch import crouch
 
@@ -204,6 +209,10 @@ def hold(d, sign):
     a = cfg["opening"]
     bearings = direction * np.cos(a) + np.array([-1.0, 1.0])[:, None] * tangent * np.sin(a)
     legs = np.argmax(bearings @ g.radial.T, axis=1)
+    if "transfer_wall" in d.params:
+        from .corner import transfer
+
+        return transfer(d, legs, bearings, sign)
     if "grip" in d.params:
         from .compliance import brace
 

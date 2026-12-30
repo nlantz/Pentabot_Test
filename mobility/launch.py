@@ -21,6 +21,10 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
+            if "tripod" in driver.params and hasattr(g,"tripod") and not getattr(g,"finished",False):
+                from .tripod import press
+
+                return press(driver, age, sign)
             if "perch" in driver.params and not getattr(g, "stood_up", False):
                 from .perch import pulse
 
@@ -75,6 +79,10 @@ def thrust(driver):
         from .liftoff import planted
 
         return planted(driver, age, sign, v)
+    if "vault" in driver.params and not size:
+        from .vault import vertical
+
+        return vertical(driver, age, sign)
     wind = round(cfg.get("wind", 3))
     duration = round(cfg.get("duration", 5))
     progress = np.clip((age - wind + 1) / duration, 0, 1)

@@ -35,6 +35,13 @@ class Stride:
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
+            if "tripod" in p:
+                from .tripod import prepare, ready
+
+                if any(move) or yaw:
+                    self.finished = True
+                if ready(self, q, p["tripod"]):
+                    return prepare(self, q, p["tripod"]).ravel()
             if "perch" in p:
                 if any(move) or yaw or np.mean(q[:, 2]) < -0.05:
                     self.stood_up = True
@@ -86,14 +93,18 @@ class Stride:
         strength = np.linalg.norm(v) + abs(turn) * 0.25
         ratio = 0.0
         mix = 0.0
-        if "fast" in p:
+        if "handoff" in p:
+            from .handoff import transition
+
+            p, ratio, skew_gain = transition(self, p, np.linalg.norm(v))
+        elif "fast" in p:
             ratio = np.clip((np.linalg.norm(v) - 0.365) / 0.29, 0, 1)
             p = {**p, **{key: ratio * x + (1 - ratio) * p.get(key, x) for key, x in p["fast"].items()}}
             if "speed_balance" in p:
                 p["balance"] = (
                     np.asarray(p["balance"]) * (1 - ratio) + np.asarray(p["speed_balance"]) * ratio
                 )
-        if "middle" in p and ratio:
+        if "middle" in p and ratio and "handoff" not in p:
             speed = np.linalg.norm(v)
             mix = min(1.0, (speed - 0.365) / 0.09, max(0.0, (0.735 - speed) / 0.13))
             if mix:
@@ -171,7 +182,8 @@ class Stride:
             # as the command grows. No command-dependent world frame.
             m = v / max(0.01, np.linalg.norm(v))
             side = (self.tangent @ m) * (self.radial @ m)
-            xy += p["skew"] * ratio * side[:, None] * self.tangent
+            scale_skew = skew_gain if "handoff" in p else ratio
+            xy += p["skew"] * scale_skew * side[:, None] * self.tangent
         if "reduce" in p and ratio:
             # Orienting a stance arc across the requested direction moves
             # horizontal load off the knee and onto the yaw servo.

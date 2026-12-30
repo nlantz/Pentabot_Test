@@ -26,9 +26,10 @@ def test_streams_and_physical_inputs():
     assert G["success_min"] >= 0.95
 
 
-def test_device_authority_and_no_ideal_telemetry():
-    base = game(SPEC, "puppet2")
-    altered = game(SPEC, "puppet2")
+@pytest.mark.parametrize("name", ["puppet2", "best", "gyro1"])
+def test_device_authority_and_no_ideal_telemetry(name):
+    base = game(SPEC, name)
+    altered = game(SPEC, name)
     real = altered.world.sensors.inspect
 
     def scrub():
@@ -37,8 +38,14 @@ def test_device_authority_and_no_ideal_telemetry():
         return values
 
     altered.world.sensors.inspect = scrub
-    for j in range(58):
-        cmd = Command(j * 0.02, (0.24, 0), jump=j == 17, brace=45 <= j < 49, cancel=j == 47)
+    for j in range(86):
+        cmd = Command(
+            j * 0.02,
+            (0.24, 0) if j < 58 else (0.8, -0.6),
+            jump=j == 17,
+            brace=45 <= j < 49,
+            cancel=j == 47,
+        )
         for g in (base, altered):
             before = g.world.target.copy()
             g.tick(cmd)
@@ -71,8 +78,9 @@ def test_live_and_training_plant_agree_during_support_and_launch():
     assert fast.summary[0] == pytest.approx(live.world.bus.report()["electrical_J"], abs=1.0e-8)
 
 
-def test_contact_requires_explicit_second_edge():
-    g = game(SPEC, "puppet2")
+@pytest.mark.parametrize("name", ["puppet2", "best", "gyro1"])
+def test_contact_requires_explicit_second_edge(name):
+    g = game(SPEC, name)
     d = g.driver
     g.world.sensors.latest["switches"] = (0.0, True, np.ones(5))
     d.request(Command(0.0, (1, 0), jump=True), g.world.sensors)
@@ -134,3 +142,52 @@ def test_profile_preserves_slew_and_live_motor_response():
         )
         np.testing.assert_allclose(live.world.data.qpos, fast.w.data.qpos, atol=1.0e-9, rtol=0.0)
         np.testing.assert_allclose(live.world.target, fast.w.target, atol=1.0e-11)
+
+
+def test_uncommanded_wall_contact_coasts():
+    from workbench.driver import advance
+
+    g = game(SPEC, "best")
+    d = g.driver
+    sensors = g.world.sensors
+    for t, contact in [(0.0, np.ones(5)), (0.14, np.zeros(5)), (0.18, np.eye(5)[0])]:
+        sensors.latest["switches"] = (t, True, contact)
+        d.request(Command(t, (0.35, 0), jump=t == 0), sensors)
+    assert d.active == "flight"
+    advance(g.world, d, {})
+    assert not g.world.enabled.any()
+    assert not d.reaching
+    assert not any(event["skill"] == "wall" for event in d.history)
+
+
+def test_hand_off_finishes_and_does_not_hunt_inside_speed_band():
+    from mobility.handoff import transition
+
+    g = game(SPEC, "switch1").driver.gait
+
+    def fractions(speed):
+        return [transition(g, g.params, speed)[1] for _ in range(5)]
+
+    assert fractions(0.31) == [0.0] * 5
+    assert fractions(0.56) == [0.0] * 5
+    assert fractions(0.64)[-1] == 1.0
+    assert fractions(0.56) == [1.0] * 5
+    assert fractions(0.52)[-1] == 0.0
+
+
+def test_policy_physics_parity_at_speed_after_restart():
+    from mobility.plant import Plant
+
+    fast = Plant()
+    live = game(SPEC, "best")
+    for j in range(2):
+        live.reset()
+        fast.reset(settings("best"))
+        for i in range(98):
+            move = [(0.0, 0.0), (0.72, 0.61), (-0.25, 0.48), (0.1, -0.29), (0.0, 0.0)][i // 20]
+            cmd = Command(i * 0.02, move, 0.83 if 40 <= i < 60 else 0.0)
+            fast.act(cmd)
+            live.tick(cmd)
+            np.testing.assert_allclose(fast.w.data.qpos, live.world.data.qpos, rtol=0, atol=1.0e-9)
+            assert np.max(abs(live.driver.previous)) <= 1.0
+        assert fast.summary[0] == pytest.approx(live.world.bus.report()["electrical_J"], abs=1.0e-8)

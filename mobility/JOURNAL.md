@@ -570,3 +570,62 @@ python -m mobility.benchmark gyro1 --workers 4
 python -m mobility.train_shared gyro1 feet1 --mode feet --rounds 160 --patience 18
 python -m mobility.spring spring1 --workers 3 --population 36 --trials 24 --seed 1111265 --generations 48 --patience 9
 ```
+
+## E25 · Speed handoff and support
+
+Adaptive1 tracked 92 of 96 training arcs continuously but only passed 1/7
+arc categories in all 16 live trials. Flip6 passed 16/16 inverted walks
+but only 3/16 inverted turns and 0/16 jumps. Its longer flight averaged
+5.89 mm rise. Reject the changed rest posture and check jumps in a warm
+continuous drive as a separate diagnostic. Relayed reduced peak yaw to
+.682 rad/s at speed but lost contact for 382 ms per trial. Load1's vertical
+load compensation reduced unsupported time to 291 ms and mean yaw to
+.192 rad/s while reaching .946 m/s. No sustained passes. On the human
+trace its yaw rate rose to 25.2°/s, so keep it out of the default.
+
+Speed-binned analysis of 150 commands revealed a severe dip. Between .63 and
+.695 m/s, Puppet9 averaged .397 m/s with 1.271 rad/s mean peak yaw. The
+controller was indefinitely averaging different phase patterns. Switch1
+uses a timed handoff with hysteresis and a single pattern once settled.
+On these 13 commands it reached .633 m/s and reduced mean peak yaw to
+.565 rad/s. Air time rose from 195 to 253 ms. Overall across 150 probes
+the count with continuous forward and lateral tracking rose from 113 to
+133, but only 48 held all bounds versus 45 before. Try fitting the middle
+gait separately. Investigate a transfer of support from the rear feet to
+the contacted walls during an explicit climb, while brace has its own
+smaller stroke. The expanded 14-test device, physics and control suite passed.
+
+```sh
+python -m mobility.check switch1 --workers 2 --count 150 --start 4050 --cases analog
+python -m mobility.handoff middle2 --seed 1124783 --workers 2 --population 42 --trials 18 --generations 52 --patience 10
+python -m mobility.corner corner3 --seed 1120234 --population 30 --trials 24 --workers 3 --generations 40 --patience 9
+python -m mobility.warm gyro1 --workers 2 --count 32
+```
+
+## E26 · Mixed-command validation and first departure
+
+Gyro1 passed 29/54 categories in all 16 trials. All eight walking directions,
+inverted walking and turning, reversals and stops passed. Sessions passed 5/16,
+wall-drive 5/16, wall 1/16 and landing-drive 15/16. The human trace included 23
+wall-contact ticks on Gyro1 versus none on Puppet9. The 48 route probes did
+not have wall contact and support the drift finding independently. Set Gyro1
+as the development default. It combines Rebound2 and the best saved Legs1
+shared actor. Scale Heading1 correct, speed, brake, damp and spring by .24.
+Interpolate decel by .24 from the base command filter to Heading1 decel.
+Use `python -m mobility.pilot rebound2` to compare the previous default.
+
+Spring1 increased first-flight duration passes from 59 to 72 on 100 wall
+probes but only seven cleared 10 mm COM rise. Validation wall-drive regressed
+to 2/16, wall to 0/16. Reject it. A warm inverted stance yielded only 2/32
+controlled jumps after idle and 26/32 after driving. The live sample for
+training index 6450 showed no contact force at 161 ms, but the lowest point
+was still 1.24 micrometers below ground. At 162 ms it was 4.34 micrometers
+above ground. The frozen flight test requires loss of floor force and positive
+clearance on the same step. It correctly remains a recorded failure under
+that definition. Investigate greater launch speed and a cleaner release.
+For the cold start, test three stationary supports while two free legs reverse.
+
+```sh
+python -m mobility.vault vault1 --workers 3 --population 22 --trials 20 --generations 35 --seed 1125573 --patience 8
+python -m mobility.tripod flip7 --seed 1123195 --workers 2 --population 30 --trials 16 --generations 40 --patience 9
+```
