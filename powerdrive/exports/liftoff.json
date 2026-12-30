@@ -1,0 +1,8 @@
+{
+  "parent": "spring",
+  "parts": {
+    "mobile": "contact/g0025",
+    "inverted_mobile": "contact_inverse/g0035",
+    "running": "running1/g0035"
+  }
+}

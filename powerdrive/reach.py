@@ -21,4 +21,11 @@ def extension(d, j):
         drop = j["high"] + j["slide"] * phase
     else:
         drop = j["lift"]
-    return d.pose(xy, j["catch"] - gain * drop)
+    down = j["catch"] - gain * drop
+    if "settle" in j and not push:
+        # Start opening the landing stance on the way down. The first
+        # switch closure still disables reach power without a second edge.
+        a = np.clip((d.time - d.jumped - j["settle"] + 0.02) / j["open"], 0.0, 1.0)
+        down = (1 - a) * down + a * (j["landing"] - j["tip"] * gain)
+        xy = (1 - a) * xy + a * (d.gait.radial * j["width"] + gain[:, None] * d.bearing * j["lead"])
+    return d.pose(xy, down)

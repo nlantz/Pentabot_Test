@@ -79,6 +79,10 @@ class Powered(Puppet):
                 self.j = self.p.get("inverted_aim" if self.inverted else "aim", self.j)
             if sprint:
                 self.j = self.p["running"]
+                if "experts" in self.p:
+                    from .experts import choose
+
+                    self.j = choose(self, self.p["experts"])
             self.maneuver = True
             self.touched = False
             self.base = self.reference.copy()
@@ -138,6 +142,12 @@ class Powered(Puppet):
             if self.active == "drive" and "race" in self.p and np.linalg.norm(self.input.move) > 0.52:
                 from .run import stride
 
+                if (
+                    self.samples["imu"]["value"][2] > 0
+                    and "high_race" in self.p
+                    and not getattr(self.gait, "stood_up", False)
+                ):
+                    return stride(self, self.p["high_race"])
                 return stride(self, self.p["race"])
             self.racing = False
             self.power(1)
@@ -153,7 +163,14 @@ class Powered(Puppet):
             elif self.active == "wall" and "kick" in j:
                 self.power(j["kick"], j.get("push_kp", j["stiff"]), j.get("push_kd", 0.65))
             elif self.active == "flight" and "return" in j:
-                self.power(j["return"], j["stiff"], 0.65)
+                if (
+                    "settle" in j
+                    and self.pushed < self.jumped
+                    and self.time - self.jumped >= j["settle"]
+                ):
+                    self.power(j["open_speed"], j["open_kp"], 0.65)
+                else:
+                    self.power(j["return"], j["stiff"], 0.65)
         self.reaching = self.active == "flight" and not self.touched
         if (
             "sector" in j

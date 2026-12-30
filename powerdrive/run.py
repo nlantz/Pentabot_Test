@@ -9,7 +9,7 @@ from .plant import episode
 def stride(d, p):
     g = d.gait
     imu = d.samples["imu"]["value"]
-    if imu[2] > 0 and np.mean(d.samples["encoders"]["value"][2:15:3]) > -0.97:
+    if not p.get("elbows") and imu[2] > 0 and np.mean(d.samples["encoders"]["value"][2:15:3]) > -0.97:
         d.power(1)
         from mobility.pilot import Puppet
 
@@ -31,9 +31,17 @@ def stride(d, p):
     d.rate += p["smooth"] * (error - d.rate)
     d.error = np.clip(0.95 * d.error + p["ki"] * error, -0.5, 0.5)
     omega = p["gyro"] * d.rate + d.error + g.velocity[2]
-    xy, z = paired(g, p, v, omega, g.phase, np.linalg.norm(v))
+    if "orbit" in p:
+        from .orbit import paths
+
+        xy, z = paths(g, p, v, omega)
+    else:
+        xy, z = paired(g, p, v, omega, g.phase, np.linalg.norm(v))
     g.phase = (g.phase + 0.02 * p["freq"]) % 1
     q = g.ik(xy, z, 1 if imu[2] < 0 else -1)
+    if p.get("elbows"):
+        q[1::3] += q[2::3]
+        q[2::3] *= -1
     target = q if d.prev_run is None else q + p["feed"] * (q - d.prev_run)
     d.prev_run = q
     desired = np.clip(target, *d.limits.T)

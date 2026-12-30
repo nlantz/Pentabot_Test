@@ -18,7 +18,7 @@ def first(mask, default):
     return int(k[0]) if len(k) else default
 
 
-def screen(p, key, i):
+def screen(p, key, i, on_press=None):
     samples = []
     history = []
     push = []
@@ -26,6 +26,8 @@ def screen(p, key, i):
     time = 0
     for stage, c, sim in episode(p, key, i):
         if c.jump and t is None:
+            if on_press:
+                on_press(sim.d)
             t = time
             direction = sim.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.asarray(c.move)
             direction = direction / max(np.linalg.norm(direction), 1e-8)

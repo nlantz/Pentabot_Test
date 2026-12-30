@@ -236,3 +236,47 @@ onto the stick direction after each 20 ms tick in ordinary empty-arena
 jumps. It estimates shortfalls at three distances in the travel direction.
 Only an actual obstacle trial with all original collisions and substep
 checks can count as crossing.
+
+## First explicit second-press success
+
+The full stock comparison took 9,722 worker seconds for all 78 rows of
+16 trials. Stepoff used 1,310 worker seconds on ten rows. Its inverted
+wall result was 7/16 versus 0/16 stock. Using the new reach extension
+improved spring to 16/16 upright and 15/16 inverted under live
+validation, plus 13/16 with a driving resumption. All 80 negative-action
+checks passed. The same reach regressed walking and arc jumps to 1/16 and
+2/16. Inspection showed a body strike after the front toes were lifted
+too far. Try opening the landing stance later in flight, using the same
+reach and no extra push. Spring used 1,785 worker seconds. Keep the
+upright search at generation 35 (2,192 s), inverted at generation 45
+(2,401 s) with earlier checkpoints included in comparisons.
+
+Bound used 344 worker seconds. A longer directed jump passed 16/16
+but landing into driving and obstacle crossing both failed 16/16.
+Thirteen obstacle attempts violated safety gates. The fold search
+reached generation 41 (1,284 s) without closing the 17 cm clearance
+margin in its training surrogate. Stopped to check against a real wall.
+Bridge at generation 21 (953 s) and a second four-leg gait called orbit
+at generation 32 (1,135 s) both remained far below 500 ms tracking.
+Orbit reached 1.88 m/s but only about 20 ms on its latest train batch.
+Retain the diagonal pairs for now. Elbow tests keeping the inverted
+knees on the positive branch during fast motion.
+
+```sh
+python -m powerdrive.learn orbit powerdrive/recipes/orbit.json --workers 2 --generations 70
+python -m powerdrive.learn fold powerdrive/recipes/fold.json --workers 2 --generations 64
+python -m powerdrive.combine spring bound mobile=contact/g0015 inverted_mobile=contact_inverse/g0020 aim=aim1/g0020:jump
+python -m powerdrive.evaluate spring --workers 2 --cases wall wall_drive inverted_wall no_second inverted_no_second early late cancel walking_jump arc_jump turn_jump inverted_landing
+python -m powerdrive.evaluate bound --workers 2 --cases directional obstacle_standing landing_drive
+python -m powerdrive.combine liftoff spring mobile=contact/g0025 inverted_mobile=contact_inverse/g0035 running=running1/g0035
+python -m powerdrive.combine narrow liftoff aim=fold/g0035
+python -m powerdrive.learn catch1 powerdrive/recipes/catch.json --workers 2 --generations 66
+python -m powerdrive.learn elbow powerdrive/recipes/elbow.json --workers 2 --generations 65
+python -m powerdrive.experts phase --workers 3 --count 512
+```
+
+Running1 stopped at generation 40 after 2,075 s on two workers.
+Liftoff passed 4/16 running jumps and 0/16 landing drives from a run.
+Compare 24 candidate curves against identical driver sequences, simulated
+from the original start for every candidate. Store only pre-action sensor
+samples, the press bearing, leg phase and subsequent outcomes for learning.

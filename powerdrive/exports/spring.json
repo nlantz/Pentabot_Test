@@ -1,0 +1,8 @@
+{
+  "parent": "bound",
+  "parts": {
+    "mobile": "contact/g0015",
+    "inverted_mobile": "contact_inverse/g0020",
+    "aim": "aim1/g0020:jump"
+  }
+}
