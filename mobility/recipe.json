@@ -5,5 +5,7 @@
   "tangent": "loft4",
   "elevated": true,
   "roll": "shift1",
-  "heading": "direct1"
+  "heading": "direct1",
+  "bearing_gain": 1,
+  "inverted_gain": 0.9
 }

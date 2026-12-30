@@ -134,6 +134,10 @@ class Puppet(Controller):
                     target = self.race.correct(self, target)
                 if offset is not None:
                     target += offset
+                if "headroom" in self.params:
+                    from .headroom import adjust
+
+                    adjust(self, target)
                 if self.residual:
                     mix = np.clip((np.linalg.norm(self.move) - 0.36) / 0.25, 0, 1)
                     target += mix * 2.0 * self.residual.act(obs)

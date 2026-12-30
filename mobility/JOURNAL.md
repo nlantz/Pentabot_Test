@@ -1183,3 +1183,72 @@ python -m mobility.evidence drive7 wall_drive --index 6 --verify
 python -m mobility.evidence drive7 session --index 1 --verify
 python -m mobility.evidence drive7 session --index 0 --verify
 ```
+
+## E46 · Keyboard launch strength
+
+An additional real input check changed the selection. Simultaneous
+movement and jump from rest at the three keyboard settings yielded 0, 17
+and 32 successes out of 32 upright, and 0, 3 and 30 inverted. Low speed
+scaled down the stroke and failed to produce 8 mm of directional travel.
+Test a minimum stroke for a deliberate directional jump from rest. Preserve
+the requested velocity, the jump edge, and the existing running and moving
+launches. A centered stick continues to request a vertical jump.
+
+The first training export encountered a NumPy integer serialization error.
+Repeat all five paired strength levels with JSON-compatible counts.
+For 240 random training bearings and magnitudes in each orientation, the
+first-flight screen produced the following rates over 2,400 physical trials
+in 49.9 s. It measures takeoff before the full landing check.
+
+| Minimum | Upright | Inverted |
+|---|---:|---:|
+| Previous | 62.9% | 47.5% |
+| .85 | 97.5% | 88.8% |
+| .90 | 98.3% | 89.6% |
+| .95 | 97.9% | 87.5% |
+| 1 | 99.2% | 92.1% |
+
+Drive8 with full stroke retained 16/16 directional and improved landing to
+16/16. It improved inverted landing to 15/16 but regressed inverted
+directional from 16 to 14. Drive9 at .90 passed 31, 32 and 32 keyboard
+launches upright and 30 at every inverted speed. Test Drive10 with a full
+minimum stroke upright and .90 inverted. This leaves analog travel speed
+unchanged. A final running experiment redistributes the shoulder corrections
+using encoder speed and the known motor curve. At 1 m/s the speed-dependent
+torque envelope reduced shoulder demand in 31.6% of samples and the
+electrical bus never clipped. Compare with Drive7 on independent approaches.
+
+```sh
+python -m mobility.buttons drive7 --workers 3 --count 32
+python -m mobility.aim --workers 6
+python -m mobility.package drive8 --positive --curve bend2 --post post1 --tangent loft4 --elevated --roll shift1 --heading direct1 --bearing-gain 1
+python -m mobility.package drive9 --positive --curve bend2 --post post1 --tangent loft4 --elevated --roll shift1 --heading direct1 --bearing-gain .90
+python -m mobility.buttons drive8 --workers 3 --count 32
+python -m mobility.buttons drive9 --workers 4 --count 32
+python -m mobility.package drive10 --positive --curve bend2 --post post1 --tangent loft4 --elevated --roll shift1 --heading direct1 --bearing-gain 1 --inverted-gain .90
+python -m mobility.benchmark drive10 --workers 5
+python -m mobility.extra drive10 --workers 3
+python -m mobility.headroom torque1 --workers 3 --trials 14 --population 18 --generations 21 --patience 6 --seed 1270897
+```
+
+## E47 · Lock for the held-out evaluation
+
+Assist1 with Torque1 reduced running yaw on 144 probes from .196 to
+.187 rad/s, with 184 ms unsupported and zero sustained runs. Route drift
+increased from 4.06° to 4.26° and user drive speed fell to .806 m/s with
+7.02° tilt. Reject. Drive10 passed 37/54 main rows and 6/18 supplemental
+rows on development. The only pass change relative to Drive7 across
+1,152 live development trials was an additional successful landing into
+drive. Only directional, obstacle standing and landing to drive changed
+electrical work. Retain Drive10, with separate upright and inverted
+minimum stroke settings and unchanged steering and motor envelope.
+
+Freeze before opening the final trials. Use all 100 unseen seeds per
+movement and the original gates. Keep final data out of optimization.
+If interrupted, run the same commands to resume missing trials.
+
+```sh
+python -m mobility.selection
+python -m mobility.benchmark drive10 --workers 7 --split final
+python -m mobility.extra drive10 --workers 7 --split final
+```

@@ -4,7 +4,7 @@ From the repository root run `./drive-spider` using the local Python environment
 Use `./drive-spider --inverted` for an inverted start or
 `./drive-spider --scene obstacle` to drive in the configured obstacle arena.
 
-The current development default is `drive7`. The controller has limited
+The selected default is `drive10`. The controller has limited
 jump height, intermittent floor contact at speed and unreliable wall and corner
 maneuvers. The evaluation is in progress. No final result has been claimed.
 

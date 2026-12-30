@@ -26,6 +26,7 @@ def compose(
     cushion=None,
     absorb=None,
     bearing_gain=None,
+    inverted_gain=None,
 ):
     code = integrate(base, brake=brake, running="fastjump1")
     if support:
@@ -55,6 +56,8 @@ def compose(
             code[key] = settings(name)
     if bearing_gain is not None:
         code["bearing_gain"] = bearing_gain
+    if inverted_gain is not None:
+        code["inverted_gain"] = inverted_gain
     return code
 
 
@@ -78,6 +81,7 @@ if __name__ == "__main__":
     cli.add_argument("--cushion")
     cli.add_argument("--absorb")
     cli.add_argument("--bearing-gain", type=float)
+    cli.add_argument("--inverted-gain", type=float)
     args = vars(cli.parse_args())
     name = args.pop("name")
     save(Path("mobility/controllers") / (name + ".json"), compose(**args))
