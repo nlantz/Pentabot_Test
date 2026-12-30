@@ -26,6 +26,7 @@ from .preview import Preview
 from .world import World
 
 KEYS = {
+    **{code: chr(code) for code in range(ord("A"), ord("Z") + 1)},
     Qt.Key_Up: "Up",
     Qt.Key_Down: "Down",
     Qt.Key_Left: "Left",
@@ -44,6 +45,7 @@ class Pilot(QMainWindow):
         self.setStyleSheet(STYLE)
         self.resize(1000, 725)
         self.slow = self.frozen = False
+        self.focus_paused = False
         self.replay = None
         self.index = 0
         self.next_step = self.started = monotonic()
@@ -54,6 +56,7 @@ class Pilot(QMainWindow):
         self.last_message = ""
         root = QWidget()
         self.setCentralWidget(root)
+        self.setFocusPolicy(Qt.StrongFocus)
         layout = QVBoxLayout(root)
         self.hud = QLabel(objectName="summary")
         self.hud.setWordWrap(True)
@@ -122,7 +125,10 @@ class Pilot(QMainWindow):
             and hasattr(self, "keyboard")
         ):
             self.clear()
+            if not self.frozen:
+                self.focus_paused = bool(self.game and not self.replay)
             self.frozen = True
+            self.dirty = True
         super().changeEvent(event)
 
     def keyPressEvent(self, event):
@@ -142,6 +148,8 @@ class Pilot(QMainWindow):
         elif key == "Space":
             self.pause()
         else:
+            if self.focus_paused and self.isActiveWindow() and key in ("W", "A", "S", "D"):
+                self.pause()
             self.last_press = monotonic()
             self.keyboard.button(key, True)
 
@@ -151,6 +159,7 @@ class Pilot(QMainWindow):
 
     def pause(self):
         self.clear()
+        self.focus_paused = False
         self.last_press = None
         self.frozen = not self.frozen
         self.next_step = monotonic()
@@ -168,6 +177,7 @@ class Pilot(QMainWindow):
 
     def playback(self, record=None):
         self.clear()
+        self.focus_paused = False
         self.frozen = False
         self.index = 0
         if self.replay and self.game:
@@ -193,13 +203,16 @@ class Pilot(QMainWindow):
         if self.replay:
             self.playback()
         self.game.reset(self.game.seed + int(new))
+        self.focus_paused = False
         self.frozen = False
         self.last_message = ""
         self.dirty = True
 
     def configure(self):
         self.clear()
+        self.focus_paused = False
         self.frozen = True
+        self.dirty = True
         pad = self.reader.pad or self.keyboard
         dialog = QDialog(self)
         dialog.resize(580, 545)
@@ -252,6 +265,7 @@ class Pilot(QMainWindow):
         if self.reader:
             if self.reader.poll():
                 self.clear()
+                self.focus_paused = False
                 self.frozen = True
                 self.last_message = "Disconnected"
                 self.dirty = True
@@ -278,7 +292,8 @@ class Pilot(QMainWindow):
             cmd = self.keyboard.read(t)
             if pad:
                 analog = pad.read(t)
-                if analog != Command(t):
+                # Stick drift must not mask active keyboard controls.
+                if cmd == Command(t) or analog.pause or analog.reset or analog.cancel:
                     cmd = analog
             if cmd.pause:
                 self.pause()

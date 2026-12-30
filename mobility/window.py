@@ -31,13 +31,13 @@ class SpiderWindow(Pilot):
         self.setWindowTitle("Pentabot   /   Locomotion")
 
     def keyPressEvent(self, event):
-        speeds = {"1": 0.12, "2": 0.30, "3": 1.0}
-        if event.text() in ("+", "=", "-"):
-            delta = -0.05 if event.text() == "-" else 0.05
+        speeds = {Qt.Key_1: 0.12, Qt.Key_2: 0.30, Qt.Key_3: 1.0}
+        if event.key() in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus):
+            delta = -0.05 if event.key() == Qt.Key_Minus else 0.05
             self.keyboard.factor = round(min(1.0, max(0.05, self.keyboard.factor + delta)), 2)
             self.dirty = True
-        elif event.text() in speeds:
-            self.keyboard.factor = speeds[event.text()]
+        elif event.key() in speeds:
+            self.keyboard.factor = speeds[event.key()]
             self.dirty = True
         else:
             super().keyPressEvent(event)
@@ -68,7 +68,10 @@ class SpiderWindow(Pilot):
         values = self.game.world.sensors.inspect()
         pressed = " ".join(str(i + 1) if x else "·" for i, x in enumerate(values["switches"]["value"]))
         gyro = values["imu"]["value"][5]
-        status = "PAUSED" if self.frozen else "LIVE"
+        status = "LIVE"
+        if self.frozen:
+            resume = "WASD or Space" if self.focus_paused else "Space"
+            status = f"PAUSED   ·   {resume} to resume"
         frame = self.game.frames[-1] if self.game.frames else {}
         move = frame["cmd"]["move"] if frame else (0.0, 0.0)
         turn = frame["cmd"]["yaw"] if frame else 0.0

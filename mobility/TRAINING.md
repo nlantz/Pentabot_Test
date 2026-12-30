@@ -20,7 +20,10 @@ The first command after setup reconstructs the selected weights from the
 [recipe](recipe.json) and the checked-in intermediate exports. It checks equality
 with the named controller and the default. It also checks SHA-256 hashes of the
 frozen source, default, robot and baseline. Results were obtained with the
-[recorded versions](versions.txt). The original and candidate share the live
+[recorded versions](versions.txt). The [held-out manifest](selection-heldout.sha256.json)
+preserves the original hashes from commit `94b8f84`. The [current manifest](selection.sha256.json)
+updates only the keyboard and window files for the subsequent WASD fix.
+The original and candidate share the live
 timestep, motor model, power budget, masses and contacts. The candidate
 interpolates reference increments between decisions. The training accelerator
 repeats the frozen servo equations in C with the same MuJoCo library.

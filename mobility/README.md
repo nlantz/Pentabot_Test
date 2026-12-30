@@ -9,6 +9,10 @@ From the project root, after [installing the workbench](../README.md#simulation-
 **Press 2 first**, then use WASD. The white axis on the body points forward.
 This selects the tested 0.30 m/s walk. The default remains the configured
 1 m/s request, where the robot runs unevenly. Release movement keys to stop.
+Switching windows pauses the pilot. Click back into the driving window
+and press a fresh WASD key to resume. If you paused with Space, press
+Space again first. The live display shows the requested speed as you hold
+a key. A saved replay only plays back recorded inputs.
 The display reports the request and gyro reading. A connected gamepad
 retains its analog profile and full range.
 
@@ -45,7 +49,7 @@ doesn't seek a wall, move itself to a corner or jump to avoid a collision.
 each, including failures. The two development columns compare the same
 16 inputs per case. The original saved checkpoint had a drive policy
 only. Its missing maneuvers count as failures. The final set was used
-once for Drive10 after [locking the selection](selection.sha256.json).
+once for Drive10 after [locking the selection](selection-heldout.sha256.json).
 43 rows reached 95% observed success. Only 33 had a pointwise 95% Wilson
 lower bound above 95%. Four rows test command handling alone.
 

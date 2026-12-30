@@ -67,11 +67,14 @@ class Device:
 
     def read(self, t):
         p = self.profile
+        # Sample a brief movement tap once even if both events arrived between ticks.
+        movement = self.held | self.edges if self.name == "Keyboard" else self.held
 
         def axis(key):
             i = p["axes"][key]
             high, low = KEYS[key]
-            v = self.raw.get(i, int(low in self.held) - int(high in self.held))
+            keys = movement if key in ("forward", "left") else self.held
+            v = self.raw.get(i, int(low in keys) - int(high in keys))
             centered = (v - p["center"].get(str(i), 0)) / p["span"].get(str(i), 1)
             return centered if key in p["invert"] else -centered
 
