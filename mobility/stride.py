@@ -101,6 +101,10 @@ class Stride:
         if "curve_params" in p:
             weight = abs(turn) * min(1.0, np.linalg.norm(v) / 0.18)
             p = {**p, **{k: p[k] + weight * dv for k, dv in p["curve_params"].items()}}
+        if "curvature" in p and abs(turn) > .001:
+            from .curvature import scale
+
+            p = scale(p, v, turn, ratio)
         active = min(1.0, strength / 0.09)
         error = turn - imu[5]
         if "steer" in p and ratio:
@@ -190,6 +194,11 @@ class Stride:
             xy += ratio * (1.0 - mix) * (next_xy - xy)
             down += ratio * (1.0 - mix) * (next_down - down)
         desired = self.ik(xy, down, sign)
+        if "relay" in p and ratio and mix < 1.0:
+            from .relay import relay
+
+            legs = relay(self, p, v, omega, phase[0], sign)
+            desired += ratio * (1.0 - mix) * (legs - desired)
         if "pressure" in p and ratio:
             from .pressure import distribute
             desired+=distribute(self,p,samples,xy,down,sign,ratio*(1.-mix))

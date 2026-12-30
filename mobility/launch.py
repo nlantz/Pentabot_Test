@@ -21,6 +21,10 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
+            if "rollout" in driver.params:
+                from .rollout import press
+
+                return press(driver, q, age, v)
             if "rest" in driver.params:
                 from .rest import push
 

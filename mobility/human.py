@@ -66,6 +66,7 @@ def measure(name, record):
         name=name,
         ticks=len(heading),
         wall_ticks=sum(wall),
+        net_rotation=float(np.degrees(h[-1]-h[0])),
         speed=avg[0],
         lateral=avg[1],
         yaw_deg_s=np.degrees(avg[2]),

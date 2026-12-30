@@ -468,3 +468,49 @@ Use an integer number of decisions per gait cycle to reduce timing variation.
 python -m mobility.shape puppet9 fanned overlap1 --workers 2 --count 32
 python -m mobility.pressure load1 --workers 3 --population 38 --trials 14 --generations 42 --patience 9
 ```
+
+## E21 · Retain the common gait as a reference
+
+The complete Puppet9 validation passed all 16 trials in 29 of 54 categories.
+Rebound3 tested whether a shorter release after a deliberate wall press would
+improve separation. Wall remained at 1/16 and wall-drive fell from 5 to 4.
+Keep Rebound2 available for comparison. At 458,752 steps the shared leg PPO
+on the paired running gait improved 36 training runs from .928 to .942 m/s
+and reduced mean absolute yaw from .237 to .204 rad/s. The time without
+support fell from 356 to 350 ms. Zero sustained passes. Test transfer after
+further training. On the human trace its mean absolute yaw was 18.91°/s.
+
+A cold inverted launch probe (training index 5712) showed the knees still
+turning at the press. Body vertical speed was −.326 m/s, then +.512 m/s
+60 ms later. Intermittent loss of all support broke the first departure
+even though the subsequent body peak reached 164 mm. Try a controlled
+extension referenced to the measured pitch plus half-knee angle, with
+angular-rate compensation and separate leveling on the loaded toes.
+Test mid-speed heading correction independently on a randomized set
+of commands between .40 and .61 m/s. Each iteration uses 22 settings
+over 16 commands of 82 ticks. Full validating runs always use the live plant.
+
+```sh
+python -m mobility.harmonics trim1 --kind puppet9 --seed 1114811 --generations 12 --workers 2 --trials 16
+python -m mobility.rollout flip5 --seed 1113495 --population 30 --generations 36 --trials 18 --workers 2 --patience 9
+```
+
+## E22 · Braking, intermediate speeds and cornering
+
+Heading1 reduced the net angle on the recorded drive from 49.17° to 3.50°.
+Mean absolute angular rate rose from 18.26 to 24.66°/s, with speed falling
+from .852 to .805 m/s and more lateral slip. Retain for further experiments
+only. Trim1 stopped after six finite-difference iterations. Loss on the 16
+fit commands fell from 1.412 to 1.326. The 150 training probes from index
+4050 declined from 45 to 43 sustained analog passes, with mean absolute yaw
+changing from .173 to .172 rad/s. Reject it. Bend1 only passed two of the
+seven arc categories on all 16 trials. In the reference data, a combined
+movement often dropped out of tracking once per cycle at .34 m/s and above.
+Try adapting the step rate and stride length to combined demand. For fast
+motion, test a smooth reversal and double frequency on the leg most closely
+aligned with the command to cover the gaps between pairs.
+
+```sh
+python -m mobility.relay relay1 --seed 1116255 --workers 3 --population 44 --trials 16 --generations 55 --patience 10
+python -m mobility.curvature curvature1 --seed 1118420 --workers 3 --population 32 --trials 21 --generations 42 --patience 9
+```
