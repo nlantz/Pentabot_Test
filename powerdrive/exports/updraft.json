@@ -1,0 +1,8 @@
+{
+  "parent": "vault",
+  "parts": {
+    "jump": "altitude/g0020",
+    "aim": "altitude/g0020:jump",
+    "race": "race1/g0020"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "parent": "vault",
+  "parts": {
+    "turning": "burst0:jump",
+    "mobile": "clean/g0020",
+    "inverted_mobile": "clean_inverse/g0020",
+    "inverted_aim": "inverse_aim/g0015",
+    "race": "race1/g0020"
+  }
+}

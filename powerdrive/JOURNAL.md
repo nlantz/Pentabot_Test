@@ -173,3 +173,35 @@ Other misses included one- and two-millisecond tip contact and landing
 before releasing the wall. The stride_push search was stopped after
 generation 30 (1174 s). The next experiment separates launch optimization
 from extension and recovery after the second press.
+
+Vault passed 16/16 each on standing, directional, upright landing drive,
+inverted standing and a later inverted jump. It failed 9/16 inverted
+landing drives and all 16 obstacle jumps. It used 735.6 worker seconds,
+compared with 1542.2 for the longer atlas validation. The 160-start
+standing screen gave 160/160 passes for altitude generations 15, 20
+and 25. Mean clearance at generations 20 and 25 was 1.018 m.
+
+## Sprint transfer and pushing from a stride
+
+```sh
+python -m powerdrive.combine updraft vault jump=altitude/g0020 aim=altitude/g0020:jump race=race1/g0020
+python -m powerdrive.evaluate updraft --cases sprint inverted_sprint running run_landing obstacle_running run inverted_run turn_jump --workers 2
+python -m powerdrive.learn inverse_aim powerdrive/recipes/inverse_aim.json --workers 2 --generations 55
+python -m powerdrive.learn range1 powerdrive/recipes/range.json --workers 2 --generations 85
+python -m powerdrive.combine stepoff vault turning=burst0:jump mobile=clean/g0020 inverted_mobile=clean_inverse/g0020 inverted_aim=inverse_aim/g0015 race=race1/g0020
+python -m powerdrive.learn contact powerdrive/recipes/contact.json --workers 2 --generations 75
+python -m powerdrive.learn contact_inverse powerdrive/recipes/contact_inverse.json --workers 2 --generations 75
+```
+
+Updraft averaged 1.991 m/s on short sprints with mean absolute speed
+error 0.060 m/s and 0.401 rad/s absolute yaw. Sustained tracking
+averaged 34 ms. The long runs averaged 1.666 m/s. The next experiment
+moves the fifth foot out of phase with the diagonal supports and
+puts more weight on floor contact. Stopped race1 after 31 generations
+(820 s). Running takeoff attempts approached at 1.887 m/s but first
+flights averaged 2 ms. High jumps while turning contacted the roof in
+all 16 live trials. All eight categories failed in updraft (830.5 worker
+seconds). Keep that setting out of the default pilot. Test a smaller
+extension for launches during a turn and a different curve for each
+wall-reaching leg. The upright first-departure curriculum stopped at
+generation 20 after 796 s with 34/36 short screen successes.

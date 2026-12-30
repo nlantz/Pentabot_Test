@@ -72,6 +72,15 @@ def measure(p, key, i):
     score = 10 * mean - 11 * error[a].mean() - 3 * spin - 4 * side - 2 * air - 1.25 * wobble
     score += 5 * good[a].mean() + 0.01 * min(500, n)
     score -= 0.035 * max(0, w - 80) + 55 * max(0, jerk - 0.085) + 0.6 * max(0, depth - 5.5)
+    if "bridge" in p["race"]:
+        # Separate tracking and floor support so the optimizer still
+        # receives a gradient when a single brief contact is missed.
+        missing = 1 - np.mean((yaw[a] <= 0.35) & (lateral[a] <= 0.18) & (error[a] <= 0.2))
+        score = (
+            6 * min(mean, target) - 17 * error[a].mean() - 6 * spin - 6 * side - 7 * air - 0.8 * wobble
+        )
+        score += 6 * good[a].mean() + 0.025 * min(500, n) - 2 * missing
+        score -= 0.049 * max(0, w - 74) + 85 * max(0, jerk - 0.08) + 0.7 * max(0, depth - 5.5)
     passed = (
         n >= 500
         and abs(mean - target) <= 0.2

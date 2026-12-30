@@ -39,6 +39,12 @@ class Powered(Puppet):
             self.speed = float(np.linalg.norm(self.input.move))
             self.front = self.gait.radial @ self.bearing
             self.j = self.p.get("inverse", self.p["jump"]) if self.inverted else self.p["jump"]
+            if (
+                not any(self.bearing)
+                and not self.inverted
+                and np.linalg.norm(self.gait.velocity) > 0.07
+            ):
+                self.j = self.p.get("turning", self.j)
             if self.motion > 0.075 and any(self.bearing):
                 self.j = self.p.get("inverted_mobile" if self.inverted else "mobile", self.j)
             elif any(self.bearing):
@@ -115,10 +121,17 @@ class Powered(Puppet):
             elif tick < j["prep"] and "soft" in j:
                 self.power(j["soft"])
             elif self.active == "wall" and "kick" in j:
-                self.power(j["kick"], j["stiff"], 0.65)
+                self.power(j["kick"], j.get("push_kp", j["stiff"]), j.get("push_kd", 0.65))
             elif self.active == "flight" and "return" in j:
                 self.power(j["return"], j["stiff"], 0.65)
         self.reaching = self.active == "flight" and not self.touched
+        if (
+            "sector" in j
+            and self.active == "flight"
+            and self.pushed >= self.jumped
+            and not self.support
+        ):
+            self.reaching = True
         target = self.jump()
         desired = np.clip(target, *self.limits.T)
         self.previous = np.clip((desired - self.reference) / self.config["slew"], -1, 1)
@@ -150,6 +163,10 @@ class Powered(Puppet):
         radial = self.gait.radial
         v = self.bearing
         amount = min(self.speed / 0.5, 1.0)
+        if self.active != "launch" and "sector" in j:
+            from .reach import extension
+
+            return extension(self, j)
         if self.active == "launch" and "burst" in j:
             if tick < j["prep"]:
                 base = self.pose(j["span"] * radial + v * amount * j.get("preload", 0), j["crouch"])
@@ -172,9 +189,11 @@ class Powered(Puppet):
                     j["end"] * radial - amount * v * j["sweep"],
                     j["depth"] + j["bias"] * amount * self.front,
                 )
-            end[:, 0] -= amount * j.get("turn", 0.08) * (self.gait.tangent @ v) * (1 + a)
-            end[:, 1] += self.sign * amount * self.front * j.get("trim", 0)
-            end[:, 2] += amount * self.front * j.get("toe", 0)
+            angle = j.get("turn", 0.08)
+            sweep = angle + float(a) * j.get("second", angle)
+            end[:, 0] -= amount * sweep * (self.gait.tangent @ v)
+            end[:, 1] += self.sign * amount * self.front * (j.get("trim", 0) + a * j.get("hip_feed", 0))
+            end[:, 2] += amount * self.front * (j.get("toe", 0) + a * j.get("knee_feed", 0))
             return end.ravel()
         if self.active == "launch" and "wind" in j:
             # Blend the loading stroke with the current reference so the feet

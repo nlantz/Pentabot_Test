@@ -171,14 +171,18 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i, *metrics = args
     try:
-        if metrics and metrics[0]=="takeoff":
+        if metrics and metrics[0] == "takeoff":
             from .launch_screen import measure
-            return measure(p,key,i)
+
+            return measure(p, key, i)
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
             return measure(p, key, i)
-        return screen(p, key, i)
+        row = screen(p, key, i)
+        if metrics and metrics[0] == "range":
+            row[0] += 8 * min(1.0, row[6]) - 5 * max(0, row[6] - 1.05) - 1.5 * row[5]
+        return row
     except FloatingPointError:
         return np.array([-60] + [0] * 14, float)
 
@@ -192,7 +196,7 @@ def optimize(args):
     p.update(recipe.get("setup", {}))
     section = recipe["section"]
     if "inherit" in recipe:
-        p[section]=deepcopy(p[recipe["inherit"]])
+        p[section] = deepcopy(p[recipe["inherit"]])
     g = p[section]
     g.update(recipe.get("initial", {}))
     names = list(recipe["ranges"])
@@ -214,7 +218,7 @@ def optimize(args):
     seconds = 0
     if cache.exists():
         prior, optimizer, rng, start, elite, seconds = pickle.loads(cache.read_bytes())
-        if prior.get("setup")=={"tracking_screen":True}:
+        if prior.get("setup") == {"tracking_screen": True}:
             del prior["setup"]
         assert prior == recipe
 
@@ -230,7 +234,15 @@ def optimize(args):
         def evaluate(xs, n):
             trials = [(keys[i % len(keys)], int(rng.integers(100000))) for i in range(n)]
             scores = np.array(
-                pool.map(sample, [(candidate(x), key, i, recipe.get("screen_type")) for x in xs for key, i in trials], 1)
+                pool.map(
+                    sample,
+                    [
+                        (candidate(x), key, i, recipe.get("screen_type"))
+                        for x in xs
+                        for key, i in trials
+                    ],
+                    1,
+                )
             ).reshape(len(xs), n, -1)
             vals = (
                 scores[:, :, 0]
