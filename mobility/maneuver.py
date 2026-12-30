@@ -84,6 +84,8 @@ def command(d, cmd, sensors):
             d.touched = False
             d.jumped = d.time
             d.direction = cmd.move
+            if "mobile" in d.params:
+                d.moving_press = bool(any(cmd.move) and np.linalg.norm(d.gait.velocity) > .1)
             d.airborne = False
             d.pushed = -10.0
             age = 0.0
@@ -142,7 +144,12 @@ def reach(d):
         front = np.maximum(0.0, g.radial @ direction)
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
-        target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "extend" in d.params and getattr(d, "moving_press", False) and d.pushed < d.jumped:
+            p=d.params["extend"]
+            xy=radius*g.radial+front[:,None]*(p["length"]*direction+p["straight"]*radius*(direction-g.radial))
+            target=g.ik(xy,p["rear"]-p["raise_tip"]*front,sign)
+        else:
+            target = g.ik(xy, d.params["jump"]["tuck"], sign)
         if "tripod" in d.params and sign < 0:
             g.finished = True
             k = np.asarray(d.samples["encoders"]["value"][2:15:3])

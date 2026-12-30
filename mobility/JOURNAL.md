@@ -663,3 +663,66 @@ python -m mobility.train_shared load1 race1 --mode race --rounds 135 --patience 
 python -m mobility.table table1 --workers 3 --seed 1128367 --trials 20 --population 32 --generations 41 --patience 9
 python -m mobility.cone weightshift --workers 2
 ```
+
+## E28 · Keeping speed through the handoff
+
+Switch2 raised analog sustained tracking to 56/150 and speed plus lateral
+tracking to 136/150 on the development probes from index 4050. At .435 to
+.500 m/s it held all bounds on 6/7, and from .500 to .565 on 8/16. The
+slower pair gait (Cruising) reduced total unsupported time per analog
+trial from 149 to 92 ms but only 97/150 held speed and lateral bounds.
+Its 48-route mean heading error was 40.5°. Test combinations with the learned
+gyro correction and independent foot actor. Table1 improved the first
+departure count to 53/72 during mixed sessions and matched the reference
+5/16 complete sessions. No session regressions justify adding this branch
+without further evidence.
+
+A phase trace at full speed on Load1 showed .55 and .70 fractions of
+unsupported samples in two successive handoffs of 20 ms each. During one
+exchange, body speed changed from 1.13 to .88 m/s and yaw from −.28 to
++.30 rad/s in 60 ms. Test cyclic height curves for each pair with a separate
+short sweep for the fifth leg. In parallel, Ripple1's identified response
+explained .80 to .83 of the yaw variance caused by small shoulder reference
+changes. Across 96 development arcs it sustained heading on all 96 but
+combined tracking on 93. During Arc to Turn that fell to 87. Test optimizing
+continuous support around this controller. Compare a new moving launch trained
+on both open ground and deliberate wall presses.
+
+```sh
+python -m mobility.stride_jump contact1 --workers 3 --trials 48 --population 38 --generations 48 --seed 1134162 --patience 10
+python -m mobility.coverage coverage1 --workers 3 --population 28 --trials 39 --generations 37 --seed 1136284 --patience 9
+python -m mobility.support flow1 --workers 3 --population 56 --trials 20 --generations 70 --patience 11 --seed 1138812
+python -m mobility.assemble_drive unify1 --arcs ripple1 --wall corner3 --inverse vault1
+python -m mobility.assemble_drive unify2 --base unify1 --mid middle2
+python -m mobility.assemble_drive unify3 --base unify2 --feet feet1
+python -m mobility.assemble_drive unify4 --base unify2 --cruise cruise1
+python -m mobility.driving unify1 unify2 unify3 unify4 --count 48 --workers 2
+```
+
+## E29 · Assessing carry-over
+
+Moving3 passed 2/16 wall jumps and 3/16 wall-to-drive, with 0 powered pushes
+on the three negative live inputs over 16 trials each. This reduced wall-to-drive
+success versus 5/16, so leave it out. Ripple1 passed 15/16 on single arcs,
+14/16 on turn-to-arc and 15/16 on arc-to-turn. Unify2 cut multi-command mean
+steady speed error from .107 to .097 m/s with endpoint heading error 6.12°
+versus 5.71° on Unify1. The first foot PPO changed that to .097 and 6.26°
+on Unify3. Cruising gait interpolation worsened it to .102 and 7.47°.
+Race1 improved mean absolute yaw to .188 rad/s on 96 full-speed probes and
+reduced mean unsupported time to 272 ms. Still zero sustained passes, and
+33.75° mean absolute endpoint error on the 48 randomized routes. The recorded
+human inputs alone gave a misleading .61° net error. Check the effect of
+steering this controller with the same feedback, independent of the recording.
+
+In a session probe, Table1 sustained the first jump after 17 of 18 turns,
+9 of 20 straight commands, and 7 of 13 arcs. Coast1 managed 12, 11 and
+3 respectively. Try a hierarchical policy predicting the relative success
+of the four brakes from the measured posture and leg phase at the press.
+Every training example begins at spawn, with the same commands re-driven
+separately through each brake. The model has no access to future commands
+or to simulation data beyond the same IMU, encoders and switches.
+
+```sh
+python -m mobility.braking unify2 choose1 --workers 3 --batches 96
+python -m mobility.ripple ripple2 --kind medium/switch2 --workers 2 --trials 130 --generations 12 --patience 3 --seed 1758491
+```

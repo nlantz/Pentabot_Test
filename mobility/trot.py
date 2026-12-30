@@ -55,4 +55,8 @@ def paired(g, p, v, omega, phase, strength):
         # knee rate for a nearly radial command.
         radial = np.sum(delta * normal, axis=1)
         delta -= p["relax"] * radial[:, None] * normal
+    if "supports" in p:
+        from .support import path
+
+        return path(g, p, axis, timing, near, phase, fore, neutral + delta, down)
     return neutral + delta, down

@@ -1,7 +1,7 @@
 """Paired re-drive of recorded human commands. No pose playback or state resets."""
 
 import argparse
-import json
+from .evidence import read
 from pathlib import Path
 import numpy as np
 from workbench.driver import Command
@@ -66,7 +66,7 @@ def measure(name, record):
         name=name,
         ticks=len(heading),
         wall_ticks=sum(wall),
-        net_rotation=float(np.degrees(h[-1]-h[0])),
+        net_rotation=float(np.degrees(h[-1] - h[0])),
         speed=avg[0],
         lateral=avg[1],
         yaw_deg_s=np.degrees(avg[2]),
@@ -84,9 +84,9 @@ def measure(name, record):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("names", nargs="+")
-    cli.add_argument("--trace", default="runs/round-1798580871910163413.json")
+    cli.add_argument("--trace", default="mobility/replays/driving-input.json.gz")
     args = cli.parse_args()
-    record = json.loads(Path(args.trace).read_text())
+    record = read(args.trace)
     Path("runs/mobility/human").mkdir(exist_ok=True, parents=True)
     for name in args.names:
         data = measure(name, record)

@@ -50,6 +50,13 @@ def thrust(driver):
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "strategy" in driver.params and not size:
+        from .braking import select, execute
+
+        if age == 0:
+            driver.method = select(driver) if np.linalg.norm(g.velocity) > 0.1 else None
+        if driver.method is not None:
+            return execute(driver, age, sign)
     if "table" in driver.params and not size and np.linalg.norm(g.velocity) > 0.1:
         from .table import transfer
 
@@ -83,6 +90,10 @@ def thrust(driver):
         from .liftoff import planted
 
         return planted(driver, age, sign, v)
+    if "inverted_vertical" in driver.params and sign < 0 and not size:
+        from .vault import vertical
+
+        return vertical(driver, age, sign, driver.params["inverted_vertical"])
     if "vault" in driver.params and not size:
         from .vault import vertical
 

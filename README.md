@@ -1,5 +1,13 @@
 # Pentabot
 
+## Drive the locomotion controller
+
+After the Ubuntu and workbench setup below, run `./drive-spider` from the
+repository root. Press **2** for a 0.30 m/s walk, use **WASD** to move and
+**Q/E** to turn. The default speed request is 1 m/s. Full-speed running,
+wall jumps and corner moves are still unreliable.
+See the [driver guide, experiment journal and movement tests](mobility/README.md).
+
 ## Simulation workbench
 
 Design a radial spider, inspect the actual MuJoCo model, train selected

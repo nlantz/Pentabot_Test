@@ -10,7 +10,7 @@ from .search import optimize, options
 
 def plant_feet(d, age, sign):
     g = d.gait
-    cfg = d.params["planting"]
+    cfg = d.params["mobile"] if getattr(d, "moving_press", False) else d.params["planting"]
     bend = round(cfg["wind"])
     push = round(cfg["push"])
     v = np.array(d.direction)

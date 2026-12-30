@@ -9,9 +9,9 @@ from .search import optimize, options
 from .sequence import intervals
 
 
-def vertical(d, age, sign):
+def vertical(d, age, sign, params=None):
     g = d.gait
-    p = d.params["vault"]
+    p = d.params["vault"] if params is None else params
     r = d.params["radius"]
     h = d.params["height"]
     prep = round(p["prepare"])
