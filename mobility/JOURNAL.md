@@ -1385,3 +1385,27 @@ The [actuator reruns](SATURATION.md) found shoulder speed limiting on
 inverted run samples and no bus limiting on either set of runs. The
 battery budget does not explain the repeated losses of support. Next
 compare the small-signal response with the prediction results.
+
+## E53 · Driver timing and low-speed drift
+
+Does the small final rotation on the user's recording hide a problem on
+longer walks? [Re-drive all six movements](ROUTE.md) from the original
+start with the same button timings at both key 2 and key 3. Four full
+live runs took 278.8 s. Key 3 reproduced both saved records. At key 2
+the selected controller averaged 0.285 m/s, including startups and
+reversals, without wall contact. Its peak heading error of 7.60° was
+smaller than the original's 10.53°, but it accumulated −7.24° rotation
+versus the original's +2.71°. This is a regression on net drift.
+
+The integrated yaw correction normally engages only above a 0.38 m/s
+request. Test the same parameters from the start of the drive, using
+128 new ten-movement training routes, the key 2 recording, and all
+1,152 development inputs. Look for lower peak and ending heading error
+without degrading velocity or any already passing movement. No fitting.
+This comparison uses no final inputs and cannot replace the locked
+controller or receive a final score.
+
+```sh
+python -m mobility.route
+python -m mobility.slow_heading --workers 4
+```

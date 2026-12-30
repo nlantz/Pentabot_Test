@@ -93,6 +93,11 @@ and yaw spikes. The inverted gait changes knee configuration above a
 0.535 m/s request and stays in that branch until reset. Fresh inverted
 jump results do not describe the behavior after running.
 
+See [the route plot](ROUTE.md) for the effect of keyboard speed on the same
+six moves. With key 2 the new controller reached 0.285 m/s including
+starts and reversals. It missed the original heading by 7.24° at the
+end, compared with 2.71° for the much slower original.
+
 On [the same 1,039 human inputs](HUMAN.md), speed rose from 0.256 to
 0.814 m/s and net rotation changed from −15.6° to +0.2°. Absolute yaw
 error **increased** from 14.9 to 20.7°/s and wall contact rose from zero
