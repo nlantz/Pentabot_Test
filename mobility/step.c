@@ -3,12 +3,12 @@
 #include <mujoco/mujoco.h>
 #include <math.h>
 
-void tick(const mjModel *m, mjData *d, double *target, const double *increment, const double *enabled,
-          const int *tips, double *switches, double *summary, double *walls) {
+static void solve(const mjModel *m, mjData *d, double *target, const double *increment, const double *enabled,
+          const int *tips, double *switches, double *summary, double *walls, int stride) {
     for(int j=0;j<20;j++) {
         double work[5]={0}, torque[15], linear=0, copper=0;
         for(int i=0;i<15;i++) {
-            target[i]+=increment[i];
+            target[i]+=increment[i+j*stride];
             double v=d->qvel[6+i];
             double request=35*(target[i]-d->qpos[7+i])-.65*v;
             double limit=2.5*(1-fmin(1.,fmax(0.,(request<0?-v:v)/6)));
@@ -63,4 +63,15 @@ void tick(const mjModel *m, mjData *d, double *target, const double *increment, 
             }
         }
     }
+}
+
+
+void tick(const mjModel *m, mjData *d, double *target, const double *increment, const double *enabled,
+          const int *tips, double *switches, double *summary, double *walls) {
+    solve(m,d,target,increment,enabled,tips,switches,summary,walls,0);
+}
+
+void profile(const mjModel *m, mjData *d, double *target, const double *increment, const double *enabled,
+             const int *tips, double *switches, double *summary, double *walls) {
+    solve(m,d,target,increment,enabled,tips,switches,summary,walls,15);
 }

@@ -39,6 +39,8 @@ def compile_backend():
         lib = ct.CDLL(str(out))
         lib.tick.argtypes = [ct.c_void_p] * 9
         lib.tick.restype = None
+        lib.profile.argtypes = lib.tick.argtypes
+        lib.profile.restype = None
         return lib
 
 
@@ -76,16 +78,20 @@ class Plant:
     def step(self, action, sample=None):
         assert sample is None
         w = self.w
-        end = np.clip(w.target + 0.12 * np.clip(action, -1, 1), *w.limits.T)
-        increment = np.zeros_like(end)
-        if self.driver.params.get("ramp"):
+        tick = self.tick
+        if action.ndim == 2:
+            assert action.shape == (20, 15) and np.max(abs(action)) <= 0.05 + 1.0e-12
+            increment = np.ascontiguousarray(action * 0.12, dtype=np.float64)
+            tick = compile_backend().profile
+        elif self.driver.params.get("ramp"):
             increment = 0.12 * (np.clip(action, -1.0, 1.0) / 20)
         else:
-            w.target = end
+            w.target = np.clip(w.target + 0.12 * np.clip(action, -1, 1), *w.limits.T)
+            increment = np.zeros_like(w.target)
         enabled = w.enabled.astype(float)
         switch = np.zeros(5)
         self.walls.fill(0)
-        self.tick(
+        tick(
             w.model._address,
             w.data._address,
             w.target.ctypes.data,

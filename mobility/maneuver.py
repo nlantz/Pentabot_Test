@@ -28,6 +28,11 @@ def command(d, cmd, sensors):
         if why:
             d.reason = why
 
+    if "release_hold" in d.params and previous in ("brace", "climb"):
+        d.folding = True
+        d.gait.velocity.fill(0.0)
+        d.gait.prev = None
+        d.gait.bias = 0.0
     if cmd.cancel:
         d.jumped = d.pushed = -10.0
         d.airborne = False
@@ -95,6 +100,8 @@ def command(d, cmd, sensors):
         d.active = "flight"
     else:
         d.active = "drive"
+    if d.active == "wall" and "unload" in d.params:
+        d.loaded_at = d.pushed
     if previous != d.active:
         d.history.append(dict(t=d.time, skill=d.active, status="active", ended=previous))
     d.move = np.asarray(cmd.move)
@@ -113,7 +120,15 @@ def reach(d):
     down = d.params["height"]
     if d.params.get("manual") and d.active in ("brace", "climb"):
         return hold(d, sign)
-    if "rebound" in d.params and any(d.direction):
+    if "unload" in d.params and d.pushed >= d.jumped and any(d.direction):
+        from .kickoff import catch
+
+        return catch(d, sign)
+    if (
+        "rebound" in d.params
+        and any(d.direction)
+        and (not d.params.get("push_only") or d.pushed >= d.jumped)
+    ):
         return front_reach(d, sign)
     if d.active == "wall" or (d.params.get("manual") and d.time - d.pushed < d.config["push_s"]):
         direction = unit(d.direction)
@@ -128,6 +143,10 @@ def reach(d):
         extra = cfg["reach"] * front if d.pushed < d.jumped else 0.0
         xy = radius * g.radial + np.asarray(extra).reshape(-1, 1) * direction
         target = g.ik(xy, d.params["jump"]["tuck"], sign)
+        if "rest" in d.params and sign < 0:
+            k = np.asarray(d.samples["encoders"]["value"][2:15:3])
+            cap = -d.params["rest"]["catch"] - 0.5 * (k - 0.12)
+            target[1::3] = np.where(k > -0.99, np.minimum(target[1::3], cap), target[1::3])
         if "pivot" in d.params and sign < 0:
             k = np.asarray(d.samples["encoders"]["value"][2:15:3])
             cap = -d.params["pivot"]["catch"] - 0.5 * (k - 0.12)
@@ -167,6 +186,9 @@ def hold(d, sign):
     g = d.gait
     direction = unit(d.move)
     if not direction.any():
+        if "release_hold" in d.params:
+            p = d.params["release_hold"]
+            return g.ik(g.radial * p["span"], p["height"], sign)
         return g.ik(g.radial * cfg["spread"], d.params["height"], sign)
     tangent = np.array([-direction[1], direction[0]])
     a = cfg["opening"]

@@ -14,6 +14,15 @@ def profile(d, age, sign, v):
     p = d.params["pulse"]
     r = d.params["radius"]
     h = d.params["height"]
+    if age == 4 and "release_pitch" in p:
+        pose = d.reference.reshape(5, 3).copy()
+        lead = g.radial @ v
+        # Sweep yaw back toward the landing direction as the loaded
+        # knees fold. Decouple the instant of release from the catch.
+        pose[:, 0] += p["release_yaw"] * (g.tangent @ v)
+        pose[:, 1] -= sign * (p["release_pitch"] + p["release_time"] * lead)
+        pose[:, 2] += sign * p["release_knee"]
+        return pose.ravel()
     if age >= 4:
         return g.ik(r * g.radial + v * p["catch"], p["fold"], sign)
     # Relative pitch and knee position increments over the loading and

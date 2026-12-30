@@ -384,3 +384,87 @@ python -m mobility.firststep start1 --workers 2 --population 16 --trials 16 --ge
 python -m mobility.compose puppet9 --speed support1 --middle mid1 --pulse hop8 --start start1 --planting approach2
 python -m mobility.benchmark puppet9 --workers 3
 ```
+
+## E17 · Sustained motion, release and steering
+
+The full validation run of Puppet8 passed 27/54 categories. The remaining
+arc interruptions recur near the full 372 ms gait period at the high end
+of the familiar walk speeds. Test the exact circular trajectory of a planted
+foot in the rotating body frame, then shorten the stance of whichever leg
+is moving fastest (bend1). Fan1 reached .938 m/s but .410 rad/s yaw on
+48 run probes. Stagger1 reduced unsupported time on the eight-heading check
+to 165 ms per 1.4 s, yet increased mean yaw from .245 to .319 rad/s. Neither
+passed sustained runs. Reject both as full replacements for support1.
+
+A fourth experiment on inversion held a ready stance near straight knees
+before motion, to let tip loading settle. No takeoff reached 60 ms on 80
+probes. The held posture regressed inverted turns from 16 to 10/16. Reject.
+The early shoulder sweep (start1) passed inverted walk and turn 16/16,
+running and inverted jumping 0/16. Keep it for ordinary inverted responses.
+
+Puppet9 on the human recording reached .852 m/s, .055 m/s lateral, 18.26°/s
+yaw, 7.49° peak tilt and 18.12 W. The net heading change was +49.2° despite
+no requested yaw or wall contacts. About 36° accumulated during neutral
+intervals. Angle estimated from the 50 Hz gyro agreed within 2° per segment.
+Test yaw damping through the return to neutral and heading-error feedback
+using short mixed commands and random durations (heading1).
+
+## E18 · Landing and inputs
+
+In contact probes the shorter release pulse (hop9) reached duration and rise
+on 159/160 directional trials and 158/160 landing-drive trials versus 155 and
+156 with hop8. Live validation gave 16/16 and 15/16 versus 15/16 and 16/16.
+Keep both to compare on larger independent development samples. The contact
+regulated hold (corner2) increased the longest two-wall stance from 2 to 22 ms
+during 16 brace trials. The configured minimum is 240 ms. None of the seven
+corner categories passed in any of the 112 live trials. The maximum measured
+rise on the simultaneous two-wall climb trial was 0.26 mm.
+
+Rebound1 gave 1/16 wall-drive but regressed directional jumps to 2/16.
+Applying the changed reach only on the second deliberate jump command plus
+the newly trained transition and release pulse restored directional jumps to
+16/16 and produced 1/16 wall, 5/16 wall-drive, 16/16 in each negative probe.
+There were zero push activations across 300 additional training probes with
+early, late or missing presses. For 100 regular wall probes 55 produced a
+push. Only 22 reached the impulse threshold within the first flight.
+Some releases coincided with ground contact even after strong impulses.
+Test ending the push earlier and coordinating landing height with the IMU.
+
+## E19 · Continuous sessions
+
+Long sessions with Puppet9 had up to 104 ms of body contact. The neutral-stick
+brace spread all five feet to .329 m and returning pitch joints outran the
+knees. Keep the hold, use a .275 m spread without a direction, slow the leading
+axes to the speed of the limiting joint and clear the old *command filter*
+on release. Fold1 eliminated body drag in 16 sessions and passed 5. The
+remaining failures involve first departures and curved motion. Test braking
+the actual stride before a jump requested with no stick deflection (coast1).
+With a deflected stick, leave the directional launch alone.
+
+```sh
+python -m mobility.release hop9 --workers 3 --population 18 --trials 48 --generations 24 --patience 7 --seed 1107345
+python -m mobility.rest flip4 --workers 2 --population 26 --generations 32 --trials 12 --patience 8
+python -m mobility.bend bend1 --workers 3 --population 26 --generations 34 --trials 18 --patience 8 --seed 1105821
+python -m mobility.inspect_session puppet9 --validation --indices 0 1 2 3
+python -m mobility.retract fold1 --population 14 --trials 12 --workers 2 --generations 18 --patience 5
+python -m mobility.heading heading1 --workers 3 --population 26 --trials 12 --generations 35 --patience 9 --seed 1108317
+python -m mobility.kickoff unload1 --population 24 --workers 3 --trials 32 --generations 26 --patience 8 --seed 1112220
+python -m mobility.coast coast1 --workers 3 --population 24 --generations 26 --trials 18 --seed 1102843 --patience 7
+```
+
+## E20 · Servo interpolation and measured load
+
+Tested zero-mean, monotone acceleration ramps within the existing 20 ms
+servo increment. Verified the original per-axis endpoint, rate limit, live
+joint state and native rollout agreement. On 32 full-speed paired headings
+the best mean uninterrupted tracking interval rose from 83.5 to 90.8 ms,
+while unsupported time changed from 344 to 342 ms. The fanned stance
+regressed in contact time. This does not justify deploying the shaping.
+Try setting hip and knee targets using estimated vertical Jacobians and
+stance-dependent motor loads, aided by gyro and encoder velocities.
+Use an integer number of decisions per gait cycle to reduce timing variation.
+
+```sh
+python -m mobility.shape puppet9 fanned overlap1 --workers 2 --count 32
+python -m mobility.pressure load1 --workers 3 --population 38 --trials 14 --generations 42 --patience 9
+```

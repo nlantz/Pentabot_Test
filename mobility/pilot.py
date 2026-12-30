@@ -98,6 +98,17 @@ class Puppet(Controller):
             self.reaching = self.active == "flight" and not self.support
             if self.params.get("manual") and self.touched:
                 self.reaching = False
+            if (
+                "unload" in self.params
+                and self.active == "flight"
+                and self.pushed >= self.jumped
+                and self.pushed == getattr(self, "loaded_at", None)
+            ):
+                self.reaching = True
+            if self.active != "drive" and "heading" in self.params:
+                # Forget the feedback history across non-drive maneuvers.
+                self.gait.tracking = False
+                self.gait.azimuth = self.gait.trim = self.gait.smoothed = self.gait.requested_turn = 0.0
             if self.active == "drive":
                 if self.residual:
                     obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
@@ -112,6 +123,13 @@ class Puppet(Controller):
                 target = thrust(self)
             else:
                 target = reach(self)
+            if "release_hold" in self.params and (
+                (self.active == "drive" and getattr(self, "folding", False))
+                or (self.active in ("brace", "climb") and not any(self.move))
+            ):
+                from .retract import transition
+
+                target = transition(self, target)
             desired = np.clip(target, *self.limits.T)
             self.previous = np.clip((desired - self.reference) / self.config["slew"], -1.0, 1.0)
             return self.previous.copy()
@@ -123,6 +141,9 @@ class Puppet(Controller):
     def joint_change(self, action, driving):
         if "contact" in self.params:
             self.reference = np.clip(self.reference + action * self.config["slew"], *self.limits.T)
+            if "smooth" in self.params:
+                from .shape import increments
+                return increments(self,action)
             return action
         if driving:
             if self.residual:

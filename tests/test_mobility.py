@@ -115,3 +115,22 @@ def test_keyboard_speeds_leave_direction_turn_and_edges_intact():
     keys.button("J", False)
     keys.button("J", True)
     assert keys.read(0.04).jump
+
+
+def test_profile_preserves_slew_and_live_motor_response():
+    from mobility.plant import Plant
+
+    p = dict(settings("puppet9"), smooth=dict(yaw=0.42, pitch=0.77, knee=0.52, threshold=0.36))
+    live = game(SPEC, p)
+    fast = Plant()
+    fast.reset(p)
+    for i in range(65):
+        cmd = Command(0.02 * i, (0.0, 0.0) if i < 13 else (0.8, -0.6) if i < 43 else (-0.4, 0.5))
+        before = live.world.target.copy()
+        fast.act(cmd)
+        live.tick(cmd)
+        np.testing.assert_allclose(
+            (live.world.target - before) / 0.12, live.driver.previous, atol=1.0e-11
+        )
+        np.testing.assert_allclose(live.world.data.qpos, fast.w.data.qpos, atol=1.0e-9, rtol=0.0)
+        np.testing.assert_allclose(live.world.target, fast.w.target, atol=1.0e-11)

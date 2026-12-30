@@ -35,6 +35,13 @@ class Stride:
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
+            if "rest" in p:
+                if any(move) or yaw or np.mean(q[:, 2]) < -0.05:
+                    self.stood_up = True
+                if not getattr(self, "stood_up", False):
+                    from .rest import rest
+
+                    return rest(self, q, p["rest"])
             if "start" in p:
                 a = p["start"]
                 knee = np.mean(q[:, 2])
@@ -58,7 +65,15 @@ class Stride:
                 shoulder = k * 0.0 if start_offset is None else start_offset
                 return np.stack((shoulder, hip, k - p.get("roll_speed", 0)), axis=1).ravel()
         command = np.array([*move, yaw])
-        self.velocity += p.get("filter", 0.4) * (command - self.velocity)
+        rate = p.get("filter", 0.4)
+        trim_rate = 0.0
+        if "heading" in p:
+            from .heading import observe
+
+            trim_rate = observe(self, p["heading"], command, imu[5])
+            if np.linalg.norm(self.velocity[:2]) > 0.38 and np.linalg.norm(move) < 0.35:
+                rate = p["heading"]["decel"]
+        self.velocity += rate * (command - self.velocity)
         v = self.velocity[:2]
         turn = self.velocity[2]
         strength = np.linalg.norm(v) + abs(turn) * 0.25
@@ -109,6 +124,7 @@ class Stride:
         if "steer" in p and ratio:
             omega += ratio * (ctrl["offset"] + ctrl["kp"] * self.filtered)
             v = v + ratio * ctrl["crab"] * np.array([-v[1], v[0]])
+        omega += active * trim_rate
         radius = p.get("radius", 0.252)
         velocity = v * p.get("gain", 1.0) + omega * radius * self.tangent
         if "arc_balance" in p:
@@ -159,6 +175,14 @@ class Stride:
             weight = ratio * np.exp(-(((self.tangent @ m) / 0.43) ** 2))
             xy -= p["reduce"] * weight[:, None] * along[:, None] * v
             down -= p["relief"] * weight
+        if "bend" in p and abs(turn) > 0.001:
+            from .bend import paths
+
+            weight = min(1.0, abs(turn)) * min(1.0, np.linalg.norm(v) / 0.16) * (1.0 - ratio)
+            if weight:
+                bent, drop = paths(self, p, v, omega, phase, weight)
+                xy += weight * (bent - xy)
+                down += weight * (drop - down)
         if "shorten" in p and ratio:
             from .trot import paired
 
@@ -166,6 +190,9 @@ class Stride:
             xy += ratio * (1.0 - mix) * (next_xy - xy)
             down += ratio * (1.0 - mix) * (next_down - down)
         desired = self.ik(xy, down, sign)
+        if "pressure" in p and ratio:
+            from .pressure import distribute
+            desired+=distribute(self,p,samples,xy,down,sign,ratio*(1.-mix))
         if "oblique" in p and ratio:
             from .fan import reach
 
@@ -209,6 +236,10 @@ class Stride:
         if start_offset is not None:
             mix = np.clip((np.mean(q[:, 2]) + 1.25) / 0.72, 0.0, 1.0)
             desired[::3] = desired[::3] * (1.0 - mix) + start_offset * mix
+        if "heading" in p:
+            from .heading import reaction
+
+            reaction(self, p["heading"], desired)
         delta = 0 if self.prev is None else desired - self.prev
         self.prev = desired
         return desired + p.get("feed", 0.0) * delta

@@ -21,6 +21,10 @@ def thrust(driver):
             driver.launch_base = driver.reference.copy()
         q = driver.launch_base.reshape(-1, 3)
         if q[:, 2].mean() > -1.25 and not driver.airborne:
+            if "rest" in driver.params:
+                from .rest import push
+
+                return push(driver, age, v)
             if "pivot" in driver.params:
                 from .pivot import extend
 
@@ -34,6 +38,13 @@ def thrust(driver):
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "coast" in driver.params and not size:
+        if age == 0:
+            driver.released_in_motion = np.linalg.norm(g.velocity) > 0.1
+        if getattr(driver, "released_in_motion", False):
+            from .coast import stop_jump
+
+            return stop_jump(driver, age, sign)
     if "planting" in driver.params and np.linalg.norm(g.velocity) > 0.1:
         from .planting import plant_feet
 
