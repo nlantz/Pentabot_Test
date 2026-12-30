@@ -78,7 +78,8 @@ class Powered(Puppet):
             else:
                 self.reason = "requires a fresh directed jump in flight"
                 self.history.append(dict(t=cmd.t, skill="wall", status="rejected", reason=self.reason))
-        if landed or age >= self.config["launch_s"] + self.config["flight_s"]:
+        expired = age >= self.config["launch_s"] + self.config["flight_s"]
+        if landed or (expired and (self.support or not self.j.get("tuck_time"))):
             self.maneuver = False
             self.gait.velocity.fill(0)
             self.gait.prev = None
@@ -109,7 +110,9 @@ class Powered(Puppet):
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
         if "wind" in j or "burst" in j:
             tick = round((self.time - self.jumped) / 0.02)
-            if tick < j["prep"] and "soft" in j:
+            if tick == 1 and "follow" in j and self.active == "launch":
+                self.power(j["follow"], j["follow_kp"], j["follow_kd"])
+            elif tick < j["prep"] and "soft" in j:
                 self.power(j["soft"])
             elif self.active == "wall" and "kick" in j:
                 self.power(j["kick"], j["stiff"], 0.65)
@@ -206,4 +209,6 @@ class Powered(Puppet):
         xy = j["rest"] * radial + length * f[:, None] * v
         if "align" in j:
             xy += j["align"] * f[:, None] * (v - radial)
+        if self.active == "flight" and self.time - self.jumped < j.get("tuck_time", 0):
+            return self.pose(xy, j["tuck_depth"] - f * j["lift"])
         return self.pose(xy, j["catch"] - f * (j.get("high", j["lift"]) if push else j["lift"]))

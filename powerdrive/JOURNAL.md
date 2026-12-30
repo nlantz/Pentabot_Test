@@ -106,3 +106,34 @@ long runs too. Fast gait logs replace jump metrics after proxy success
 with speed, lateral error, yaw error, sustained ms, tracking fraction,
 depth mm, smoothness, watts, airborne fraction, wobble, final 100 ms
 speed, peak speed and peak watts.
+
+## First combined profile
+
+wall1 reached generation 15 after 741 s on two workers, with zero
+proxy successes in 28 fresh trials. Stopped it. A separate audit of
+100 train seeds (indices 5000–5099) found 98 loaded pushes with wind10
+but zero first flights of 60 ms. With reach10, 81 took off for at least
+60 ms, 81 had some loaded contact, 52 generated enough normal impulse,
+69 met the work gate, and 17 passed the combined training checks. Only
+one of 34 later presses succeeded. These counts overlap. The two profiles
+are generation 10 of wall1 and stride_push respectively.
+
+```sh
+python -m powerdrive.audit reach10 wind10 --workers 2
+python -m powerdrive.learn aim1 powerdrive/recipes/aim.json --workers 2 --generations 105
+python -m powerdrive.learn inverse1 powerdrive/recipes/inverse.json --workers 2 --generations 100
+python -m powerdrive.evaluate atlas --cases standing directional wall wall_drive inverted_jump landing_drive no_second early late cancel walking_jump turn_jump arc_jump --workers 2
+python -m powerdrive.learn altitude powerdrive/recipes/altitude.json --workers 2 --generations 110
+```
+
+atlas combines burst1/g0050 for vertical jumps, aim1/g0005 from a stationary
+directed press, stride_push/g0015 from motion, and inverse1/g0000 on the
+inverted elbow branch. The burst1 search stopped after generation 52 (765 s
+on two workers). At generation 50 there were 14/14 training successes.
+The live standing check passed 16/16 at 0.631 m mean first-flight COM rise,
+0.664 m mean maximum clearance and 2.60 kW mean peak draw. This leaves
+a material gap to a clean 1 m obstacle crossing. A naive increase to 11x
+voltage lifted the COM 0.865 m on train seed index 13 but consumed 213 J
+in the shortened screen and exceeded the smoothness threshold. Test
+an independently controlled second thrust tick and a timed free-flight
+tuck. Retain the 80 W mean and all other gates.
