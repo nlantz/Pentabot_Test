@@ -221,6 +221,12 @@ def hold(d, sign):
     g = d.gait
     direction = unit(d.move)
     if not direction.any():
+        if "high_limit" in d.params and sign < 0 and not getattr(g, "stood_up", False):
+            # The inverted spread stays on the active knee branch.
+            xy = g.radial * d.params["release_hold"]["span"]
+            q = g.ik(xy, d.params["high"]["height"], 1).reshape(-1, 3)
+            q[:, 1] = -q[:, 1] - q[:, 2]
+            return q.ravel()
         if "release_hold" in d.params:
             p = d.params["release_hold"]
             return g.ik(g.radial * p["span"], p["height"], sign)

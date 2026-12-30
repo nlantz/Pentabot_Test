@@ -1,0 +1,55 @@
+"""Assemble a candidate using measured steering, support and launch checkpoints."""
+
+import argparse
+from pathlib import Path
+from .pilot import settings
+from .assemble_drive import integrate
+from workbench.design import save
+
+
+def compose(
+    base="ripple4",
+    *,
+    support="tall1",
+    wall="press2",
+    brake="sense2",
+    roll=None,
+    loft=None,
+    ready=None,
+    positive=False
+):
+    code = integrate(base, brake=brake, running="fastjump1")
+    if support:
+        code.update(perch=settings("flip11"), high=settings(support), high_limit=0.535)
+    if positive:
+        code["positive_support"] = True
+    if roll:
+        from .unroll import compose as lower
+
+        code = lower(code, settings(roll))
+    if wall:
+        method = settings(wall)
+        for key in ("sweep", "spring_wall"):
+            if key in method:
+                code[key] = method[key]
+    if loft:
+        code["loft"] = settings(loft)
+    if ready:
+        code["ready"] = settings(ready)
+    return code
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("name")
+    cli.add_argument("--base", default="ripple4")
+    cli.add_argument("--support", default="tall1")
+    cli.add_argument("--wall", default="press2")
+    cli.add_argument("--brake", default="sense2")
+    cli.add_argument("--positive", action="store_true")
+    cli.add_argument("--roll")
+    cli.add_argument("--loft")
+    cli.add_argument("--ready")
+    args = vars(cli.parse_args())
+    name = args.pop("name")
+    save(Path("mobility/controllers") / (name + ".json"), compose(**args))

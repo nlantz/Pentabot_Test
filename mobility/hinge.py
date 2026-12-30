@@ -13,10 +13,22 @@ def stroke(d, age, v):
 
     p = d.params["perch"]
     goal = crouch(d.gait, p).reshape(5, 3)
+    if "bearing" in d.params and any(v):
+        p = dict(p, **d.params["bearing"])
     if age >= 5:
         return goal.ravel()
     goal[:, 1] += sum(p["pitch" + str(i)] for i in range(age + 1))
     goal[:, 2] += sum(p["knee" + str(i)] for i in range(age + 1))
+    if "return_rate" in p:
+        t = min(3, age + 1)
+        goal[:, 0] -= (t * p["sweep"] + max(0, age - 2) * p["return_rate"]) * (d.gait.tangent @ v)
+        goal[:, 1] += t * p["hip"] * (d.gait.radial @ v)
+        goal[:, 2] += t * p["knee"] * (d.gait.radial @ v)
+        return goal.ravel()
+    if "loft" in d.params and any(v):
+        from .loft import aim
+
+        return aim(d, v, age, goal)
     goal[:, 0] -= p["sweep"] * min(3, age + 1) * (d.gait.tangent @ v)
     return goal.ravel()
 

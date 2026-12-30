@@ -907,3 +907,48 @@ python -m mobility.vertical_shin flip10 --workers 3 --population 32 --trials 12 
 python -m mobility.high tall1 --workers 3 --trials 18 --population 34 --generations 36 --seed 1183122 --patience 9
 python -m mobility.unweight flip11 --workers 2 --population 28 --trials 10 --generations 36 --seed 1195844 --patience 9
 ```
+
+## E37 · Inverted launch and knee selection
+
+Flip11 changed to a three-tick extension before unloading. First rises
+averaged 11.39 mm. Of 96 training presses, 95 met both duration and rise.
+All 16 cold and 16 warm live development presses passed. Tall1 uses the other
+inverse kinematics solution, retaining the positive knee angles. Tall1 on
+the Flip10 stance passed inverted walking and turning 16/16, with 90/90
+sustained probes each. It gave only .455 m/s in inverted running, so test
+transitioning to the lower, faster stance on a fast request. Compare that
+with a slower controlled reversal of the knee while steering. Loft1 changed
+the pitch and knee balance for inverted directional jumps, regressing 7/16
+to 2/16 on the old landing. Reject it. Refine the entire three-tick
+extension and optimize braking in the high stance independently.
+
+Drive4 combines Tall1 with Flip11 and switches to the low inverted gait
+above .535 m/s. On landing, the mid-speed foot residual called the inverse
+solver again, always choosing negative knees. After six driving ticks the
+body was falling at .724 m/s. Drive5 disables this secondary inversion while
+on positive knees. The same command reached .380 m/s and vertical speed
+−.032 m/s, with 13/16 inverted landing-to-drive passes. Preserve the
+original learned residual on its trained posture.
+
+## E38 · Fast support and wall push
+
+The second-button change passed 4/16 wall jumps and 2/16 wall-to-drive,
+with 48/48 early, late and missing-button probes. Compare with 1/16 and
+5/16 previously. It preserves the improved walking jump at the expense of
+some wall-to-drive cases. Sync1 improved straight speed to .947 m/s but
+retained 184 ms of unsupported motion and .194 rad/s mean yaw error.
+Race3 used 237,568 PPO steps, stopped at the plateau rule, and gave
+.927 m/s and .192 rad/s. Ripple4 gave .932 and .174 rad/s with a peak
+of .653 rad/s, improving the recorded yaw error from 26.52 to 22.54°/s
+compared with Crossing. No full-speed sustain passes for any of these.
+Test changing shoulder stiffness by measured contact and spin history.
+
+```sh
+python -m mobility.unroll flip12 --workers 4 --population 34 --trials 15 --generations 39 --patience 9 --seed 1196521
+python -m mobility.loft loft1 --workers 3 --trials 19 --population 24 --generations 25 --seed 1197467 --patience 7
+python -m mobility.package drive4
+python -m mobility.package drive5 --positive
+python -m mobility.bearing loft2 --workers 3 --trials 20 --population 34 --generations 37 --seed 1204463 --patience 10
+python -m mobility.preload prepare1 --workers 3 --population 26 --trials 23 --generations 33 --seed 1207492 --patience 8
+python -m mobility.damping damp1 --workers 3 --trials 22 --population 25 --generations 27 --patience 7 --seed 1201356
+```

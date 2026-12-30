@@ -35,7 +35,9 @@ class Stride:
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
-            if "high" in p:
+            if "high_limit" in p and np.linalg.norm(move) > p["high_limit"]:
+                self.stood_up = True
+            if "high" in p and not getattr(self, "stood_up", False):
                 from .high import walk
 
                 return walk(self, move, yaw, samples)
@@ -53,6 +55,10 @@ class Stride:
                     from .perch import crouch
 
                     return crouch(self, p["perch"])
+            if "unroll" in p and np.mean(q[:, 2]) > p["roll_release"]:
+                from .unroll import support
+
+                return support(self, q, move, yaw, samples)
             if "rest" in p:
                 if any(move) or yaw or np.mean(q[:, 2]) < -0.05:
                     self.stood_up = True
@@ -295,4 +301,8 @@ class Stride:
             from .ripple import correction
 
             target[::3] += correction(self, p["paired_ripple"])
+        if "damping" in p:
+            from .damping import correct
+
+            target[::3] += correct(self, p["damping"], samples)
         return target

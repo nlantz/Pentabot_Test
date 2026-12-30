@@ -31,6 +31,11 @@ class FootActor(LocalActor):
         if np.max(abs(self.previous)) < 1e-6:
             return target
         sign = 1 if d.samples["imu"]["value"][2] <= 0 else -1
+        if sign < 0 and d.params.get("positive_support") and not getattr(g, "stood_up", False):
+            # The residual was trained only for the reversed knee solution.
+            # Re-inverting a positive knee here would overturn the high stance.
+            self.previous.fill(0.0)
+            return target
         # Forward kinematics at the gait reference. A bounded local
         # translation is followed by the ordinary analytic inverse.
         yaw, hip, knee = target.reshape(5, 3).T
