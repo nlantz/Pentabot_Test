@@ -45,6 +45,10 @@ def jump(d, age, sign):
         fade = np.clip((1.0 - t ** p["taper"]) + weight * t, 0.0, 1.0)
         pose = grounded + (anchor - grounded) * fade[:, None]
         pose[:, 1] += sign * np.sin(np.pi * t) * (p["load"] + p["rear"] * (g.radial @ v))
+        if "absorb" in d.params:
+            from .absorb import absorb
+
+            pose = absorb(d, pose, age, sign)
         delta = pose - d.reference.reshape(5, 3)
         scale = np.minimum(1.0, d.config["slew"] / np.maximum(1.0e-7, abs(delta).max(axis=1)))
         d.push_ready = d.reference.reshape(5, 3) + delta * (1.0 - p["sync"] * (1.0 - scale[:, None]))

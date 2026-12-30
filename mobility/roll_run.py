@@ -4,7 +4,8 @@ import numpy as np
 from .search import optimize, options
 from .plant import Plant
 from .pilot import settings
-from . import high, unroll
+from . import high
+from .unroll import compose
 from .check import sustained
 from workbench.driver import Command
 
@@ -26,11 +27,6 @@ def make(r, n):
         )
         for _, _, u, rot, noise, k in high.make(r, n)
     ]
-
-
-def compose(base, p):
-    start = dict(base["start"], handoff=p["release"], decay=p["return"])
-    return dict(base, unroll=p, roll_release=-p["release"], roll_guard=p["catch"], start=start)
 
 
 def measure(code, item):

@@ -21,6 +21,10 @@ def compose(
     post=None,
     tangent=None,
     elevated=False,
+    heading=None,
+    heave=None,
+    cushion=None,
+    absorb=None,
 ):
     code = integrate(base, brake=brake, running="fastjump1")
     if support:
@@ -45,6 +49,9 @@ def compose(
         code["loft"] = settings(loft)
     if ready:
         code["ready"] = settings(ready)
+    for key, name in (("heading", heading), ("heave", heave), ("cushion", cushion), ("absorb", absorb)):
+        if name:
+            code[key] = settings(name)
     return code
 
 
@@ -63,6 +70,10 @@ if __name__ == "__main__":
     cli.add_argument("--roll")
     cli.add_argument("--loft")
     cli.add_argument("--ready")
+    cli.add_argument("--heading")
+    cli.add_argument("--heave")
+    cli.add_argument("--cushion")
+    cli.add_argument("--absorb")
     args = vars(cli.parse_args())
     name = args.pop("name")
     save(Path("mobility/controllers") / (name + ".json"), compose(**args))

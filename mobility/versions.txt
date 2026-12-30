@@ -1,0 +1,10 @@
+3.12.3 Linux-7.0.0-44-generic-x86_64-with-glibc2.39
+mujoco 4.2.0
+numpy 2.5.5
+scipy 1.18.1
+stable-baselines3 2.9.2
+gymnasium 1.4.0
+torch 2.16.0+cpu
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+PySide6 6.12.1
+pytest 9.2.0

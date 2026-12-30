@@ -71,6 +71,13 @@ def thrust(driver):
 
         return push(driver, age, sign, v)
     if "strategy" in driver.params and not size:
+        if "settle" in driver.params:
+            from .settle import jump as settle_jump
+
+            if not age:
+                driver.braking = np.linalg.norm(g.velocity) > 0.1
+            if driver.braking:
+                return settle_jump(driver, age, sign)
         from .braking import select, execute
 
         if age == 0:

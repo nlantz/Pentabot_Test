@@ -1044,3 +1044,41 @@ python -m mobility.audit drive6 --workers 3
 python -m mobility.roll_run shift1 --workers 4 --population 34 --trials 15 --generations 36 --seed 1246041 --patience 9
 python -m mobility.heave heave1 --workers 3 --trials 104 --generations 23 --seed 1253331 --patience 5
 ```
+
+## E42 · Steering tradeoff and support response
+
+The audit reproduced stored joules and verdicts. All 16 upright sessions
+met every driving gate, but 6/32 jumps had early departures. All 16
+running jumps came in above .8 m/s, yet the initial positive-clearance
+departure lasted just 1–2 ms. Of 16 runs, 15 met the velocity bounds for
+500 ms and none held either contact or yaw long enough. Of 174.5 ms
+unsupported on average, 94.8 ms were in gaps below 0.1 mm and 3.9 ms in
+gaps over 1 mm. Inverted runs averaged 347.2 ms unsupported. These are
+gaps in measured support even when clearance is tiny. No filtering or
+minimum-duration exception was applied to the measurements.
+
+Direct1 on Drive6 (Ahead) improved drift on 48 routes from 5.42° to
+4.05° and peak drift from 25.15° to 22.55°. Speed error rose to .1027 m/s
+and yaw error to 21.85°/s. On the user's recording it reached .814 m/s,
+.049 lateral, 20.69°/s, .24° net rotation, 19.05 W and 5.47° peak tilt.
+It retained 9/16 analog and failed both full speed directions of gravity.
+Consider for integration because of lower drift while driving.
+
+Heave1 estimates the response of the phase-averaged contact, clearance,
+velocity and yaw signals to changes in hip angle via paired central
+differences. It stopped after five unchanged rounds. Level1 averaged
+.935 m/s and .177 rad/s over 120 running training probes, still with 187 ms
+unsupported and no 500 ms contact periods. Development analog stayed at
+9/16. Recorded yaw rose to 24.09°/s and net rotation to 2.55°. Reject it.
+
+Next check a smaller, switch-dependent initial pitch change when jumping
+during a walk, short deceleration while preparing low-confidence jumps,
+and continuing shoulder motion on the loaded legs of a running jump.
+All start at the actual press. Check the first departure, including
+millisecond losses, and preserve later flight measurements separately.
+
+```sh
+python -m mobility.softstep soft1 --workers 3 --trials 23 --population 24 --generations 31 --patience 8 --seed 1259903
+python -m mobility.settle drive6 --workers 2 --batches 18
+python -m mobility.absorb catch1 --workers 3 --trials 16 --population 22 --generations 25 --patience 7 --seed 1266107
+```

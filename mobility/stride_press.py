@@ -14,6 +14,10 @@ def push(d, age, sign, v):
 
     p = d.params["sweep"]
     anchor = transfer(d, age, sign, p).reshape(5, 3)
+    if "cushion" in d.params and age < 3:
+        from .softstep import cushion
+
+        anchor = cushion(d, age, sign, anchor.copy())
     lead = round(p["load"])
     extend = round(p["power"])
     s = age + 1 - lead
