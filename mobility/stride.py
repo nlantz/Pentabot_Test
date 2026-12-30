@@ -301,6 +301,10 @@ class Stride:
             from .ripple import correction
 
             target[::3] += correction(self, p["paired_ripple"])
+        if "heave" in p and ratio:
+            from .heave import apply
+
+            apply(self, p["heave"], sign, target)
         if "damping" in p:
             from .damping import correct
 

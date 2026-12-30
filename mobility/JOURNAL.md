@@ -1001,3 +1001,46 @@ python -m mobility.extra drive6 --workers 3
 python -m mobility.departure loft5 --workers 3 --population 25 --trials 44 --generations 24 --seed 1228653 --patience 7
 python -m mobility.steering direct1 --workers 3 --trials 15 --population 24 --generations 27 --seed 1237993 --patience 7
 ```
+
+## E41 · Integrated elevated support and deliberate wall stroke
+
+Hypothesis. Paired supports and the high inverted stance should coexist
+without reducing upright drive reliability. Drive6 passed 36 of 54 main
+development rows with 16/16 each, up from 2 for the original and 29 for
+Gyro1. It averaged .930 m/s, .033 m/s lateral, .179 rad/s absolute yaw
+error and .059 m/s slip at full upright speed. It took .173 s to respond.
+The mean longest tracked period was .128 s against .500 required. A cold
+inverted run averaged .697 m/s, .372 rad/s and .113 s sustained.
+
+Analog passed 9/16. All seven misses were above .57 m/s. Upright landing
+back into motion and arc to straight each scored 15/16, sessions 10/16,
+wall 4/16 and wall to drive 2/16. The deliberate stroke improved wall
+from 1 but reduced wall to drive from 5. Both runs, running jumps,
+obstacle clearances and every corner hold or climb failed. The later
+flight in the Drive4 running experiment reached 10 mm on 126/128 training
+approaches, averaging 12.00 mm at the largest flight. The first flight
+missed duration on all 128. Keep the first departure rule.
+
+Extra validation gave 16/16 for partial turns, inverted arcs, stops,
+reversals, warm jumps and directional jumps. Inverted landing scored 10,
+inverted sessions 9, walking jumps 11, turns into jumps 15 and arcs
+into jumps 12. Fast arcs in both orientations, run to stop, reverse,
+direction change, throttle sweeps and running landings scored zero.
+Tilt4 with Loft5 load adjustment retained 16 inverted directional jumps
+but reduced landing to 9. Reject it.
+
+Drive6 averaged .813 m/s on the 1,039 human commands, .052 lateral,
+22.54°/s absolute yaw, 1.53° net rotation, 19.13 W and 4.71° peak tilt.
+Gyro1 was faster (.858) with less instantaneous yaw (18.57°/s) but
+5.9° net rotation and 23 wall ticks. In 48 shuffled routes Drive6
+averaged 5.42° drift, 25.15° peak, .0967 m/s speed error, .0367 lateral
+and 20.86°/s yaw. Check revised steering, then experiment with using
+sensed knee position and yaw rate to start the inverted run sooner.
+Test whether fitting the phase-dependent vertical response can improve
+continuous ground contact without losing speed.
+
+```sh
+python -m mobility.audit drive6 --workers 3
+python -m mobility.roll_run shift1 --workers 4 --population 34 --trials 15 --generations 36 --seed 1246041 --patience 9
+python -m mobility.heave heave1 --workers 3 --trials 104 --generations 23 --seed 1253331 --patience 5
+```

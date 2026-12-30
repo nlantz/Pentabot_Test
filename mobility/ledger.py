@@ -63,7 +63,7 @@ line-search updates per input. Trim uses 22 configurations per input.
 |---|---:|---:|---:|---:|---:|---:|"""
     )
     for path in sorted((root / "search").iterdir()):
-        if not path.name.startswith(("trim", "ripple")):
+        if not path.name.startswith(("trim", "ripple", "heave")):
             continue
         rows = [read(f) for f in sorted(path.glob("[0-9][0-9][0-9].json"))]
         if rows:
