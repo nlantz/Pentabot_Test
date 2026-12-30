@@ -1252,3 +1252,38 @@ python -m mobility.selection
 python -m mobility.benchmark drive10 --workers 7 --split final
 python -m mobility.extra drive10 --workers 7 --split final
 ```
+
+## E48 · Continuous inputs and overlap audit after lock
+
+The additional transition experiment pinned in eda47d5 tests every
+distinct ordered change among 13 inputs over 156 changes per route.
+It scores only the following input and confers no official credit. On
+the first eight [circuits](CIRCUITS.md) the inverted obstacle route
+8900003 failed all changes. Its sampled initial X was 0.501 m, inside
+the obstacle at 0.500 m. The [geometry audit](SPAWNS.md) found 89.005 mm
+overlap at spawn. This is an invalid physical start. All failures are
+preserved. The separate 8,352 official development and final starts
+and the eight shorter stress routes had no overlap beyond roundoff.
+
+On eight [additional circuits](ADDITIONAL.md) sample new starts at
+seeds 8910000–8910007. In the obstacle scene sample initial X from
+−0.62 to +0.09 m before constructing each route. This leaves full
+reach outside the obstacle at spawn. No repositioning during any drive.
+All 1,248 changes ran without an uncommanded launch or hold. Idle and
+cancel passed after all preceding modes, walking after a run passed
+6/8 and no runs or fast arcs passed. Moving jumps, repeated presses
+and immediate release from a hold were particularly unreliable. Peak
+tilt reached 25.19°. Do not pool these outcomes with the official tests.
+
+To distinguish a short tracking interval from long straight driving,
+test 13 requested speeds in both orientations over 64 random headings.
+Also measure recovery from a timed collision approach with no external
+force. Pin the inputs separately. Leave the selected policy unchanged.
+
+```sh
+python -m mobility.circuits drive10 --workers 2
+python -m mobility.spawns
+python -m mobility.circuits drive10 --additional --workers 2
+python -m mobility.range_test drive10 --workers 6
+python -m mobility.range_test drive10 --impact --workers 6
+```

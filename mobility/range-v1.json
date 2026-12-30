@@ -1,0 +1,11 @@
+{
+  "purpose": "Post-selection independent driving diagnostics. Never add to benchmark credit. Use all attempts.",
+  "speeds": [0.05, 0.12, 0.2, 0.3, 0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.8, 0.9, 1.0],
+  "seed": 9200000,
+  "trials": 64,
+  "command": "Use the same 64 randomized bearings and starts at each speed in each orientation. Hold for min(5 seconds, 1.65 m divided by speed). Use the frozen analog rules including leg participation. Also check the original at 0.30 and 1 m/s.",
+  "disturbance_seed": 9300000,
+  "disturbance_trials": 100,
+  "disturbance": "Drive into a wall under a sustained 0.83 to 1 m/s driver command at random incidence, release or back out at 0.3 m/s on a preassigned timer. Report actual wall contact and recovery, counting misses. Require contact, safe entire trial, no more than 60 ms drag, full drive_check on the second command and at least 100 ms stable tracking beginning within 800 ms of the change. No feedback to the driver.",
+  "target": 0.95
+}

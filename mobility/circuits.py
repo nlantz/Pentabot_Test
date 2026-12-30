@@ -110,18 +110,24 @@ def measure(key, rows, skills, dt):
 
 
 def stress(job):
-    name, i = job
-    seed = CONFIG["seed"] + i
+    name, i, additional = job
+    seed = (8910000 if additional else CONFIG["seed"]) + i
     path = Path("runs/mobility/circuits") / name / f"{seed}.json"
     if path.exists():
         return json.loads(path.read_text())
     path.parent.mkdir(parents=True, exist_ok=True)
     started = monotonic()
     spawn, noise, _ = route(seed, 0)
+    if additional and i % 4 >= 2:
+        # Sample the starting position before creating the trial. The
+        # obstacle's near face is at 0.46 m and full leg reach is 0.365 m.
+        spawn["xy"][0] = np.random.default_rng(seed + 950000).uniform(-0.62, 0.09)
     blocks = commands(seed)
     g = game(SPEC, name, scene="empty" if i % 4 < 2 else "obstacle", seed=seed)
     w = g.world
     w.reset(w.neutral + noise, **spawn)
+    if additional:
+        assert all(c.dist >= -1e-9 for c in w.data.contact)
     step = w.step
     request = g.driver.request
 
@@ -193,10 +199,23 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("name")
     cli.add_argument("--workers", default=3, type=int)
+    cli.add_argument(
+        "--additional", action="store_true", help="Run eight separate starts outside obstacle geometry"
+    )
     args = cli.parse_args()
     with get_context("fork").Pool(args.workers) as pool:
-        results = pool.map(stress, [(args.name, i) for i in range(CONFIG["routes"])], 1)
+        results = pool.map(
+            stress, [(args.name, i, args.additional) for i in range(CONFIG["routes"])], 1
+        )
     print(f"# {args.name} · continuous command changes\n")
+    if args.additional:
+        print(
+            "Separate audit using seeds 8910000–8910007. In the obstacle arena initial X is sampled uniformly between −0.62 and 0.09 m before the trial. All initial poses were verified free of overlap. The original eight trials and all their failures are preserved separately.\n"
+        )
+    else:
+        print(
+            "**Invalid initial geometry in one route.** Seed 8900003 started 89 mm inside the obstacle. It contributed zero successes in all 156 cells. Every failure is retained here. See the [initial geometry audit](SPAWNS.md) and [separate additional routes](ADDITIONAL.md).\n"
+        )
     print(
         "Each row is the preceding command. Each column is the next input. Counts show how often that next input met its physical check in eight long drives, four starting upright and four inverted. The robot can be near a wall, far from one or already unstable. A double press in open terrain is still counted. Every change is included. These results give no credit in the independent benchmark. See the [frozen diagnostic definitions](circuits-v1.json).\n"
     )
