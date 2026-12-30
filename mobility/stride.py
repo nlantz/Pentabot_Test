@@ -189,6 +189,11 @@ class Stride:
             side = (self.tangent @ m) * (self.radial @ m)
             scale_skew = skew_gain if "handoff" in p else ratio
             xy += p["skew"] * scale_skew * side[:, None] * self.tangent
+        if "trim_arm" in p:
+            u = v / np.linalg.norm(v)
+            axial = self.radial @ u
+            xy -= p["trim_arm"] * (along * axial * np.linalg.norm(v))[:, None] * self.radial
+            down -= p["trim_load"] * axial**2
         if "reduce" in p and ratio:
             # Orienting a stance arc across the requested direction moves
             # horizontal load off the knee and onto the yaw servo.

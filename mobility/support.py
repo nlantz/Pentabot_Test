@@ -28,7 +28,13 @@ def path(g, p, axis, timing, near, phase, fore, xy, down):
     travel = wave(params, "v", 7, timing)
     travel[near] *= 0.34
     # Advance or retard the supporting feet as the load changes hands.
-    return xy + axis * travel[:, None], down + lift
+    xy = xy + axis * travel[:, None]
+    down = down + lift
+    if "bridge_swing" in p:
+        from .bridge import exchange
+
+        return exchange(g, p, axis, timing, near, phase, fore, xy, down)
+    return xy, down
 
 
 def init():

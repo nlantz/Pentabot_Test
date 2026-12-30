@@ -58,6 +58,10 @@ def thrust(driver):
             from .momentum import jump
 
             return jump(driver, age, sign)
+    if "sweep" in driver.params and size and np.linalg.norm(g.velocity) > 0.1:
+        from .stride_press import push
+
+        return push(driver, age, sign, v)
     if "strategy" in driver.params and not size:
         from .braking import select, execute
 

@@ -30,8 +30,12 @@ def transition(g, p, speed):
     q["balance"] = np.asarray(p["balance"]) + weight * (np.asarray(mid["balance"]) - p["balance"])
     if "walk_params" in q:
         q["walk_params"] = {k: x * (1.0 - weight) for k, x in p["walk_params"].items()}
+    if "jog" in p and speed > 0.49:
+        from .jog import blend
+
+        blend(q, speed)
     if ratio:
-        lower = min(1.,max(0.,(.97-speed)/.24))
+        lower = min(1.0, max(0.0, (0.97 - speed) / 0.24))
         for k, x in p["fast"].items():
             if "cruise" in p and k in p["cruise"]:
                 x += lower * (p["cruise"][k] - x)

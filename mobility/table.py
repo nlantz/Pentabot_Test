@@ -7,9 +7,9 @@ from .pilot import settings
 from .plant import Plant
 
 
-def transfer(d, age, sign):
+def transfer(d, age, sign, params=None):
     g = d.gait
-    p = d.params["table"]
+    p = d.params["table"] if params is None else params
     r = d.params["radius"]
     imu = np.asarray(d.samples["imu"]["value"])
     if not age:

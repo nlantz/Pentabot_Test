@@ -17,6 +17,9 @@ def integrate(
     feet=None,
     cruise=None,
     legs=None,
+    brake=None,
+    running=None,
+    turns=None,
     deliberate=None
 ):
     p = settings(base).copy()
@@ -36,6 +39,14 @@ def integrate(
         p["cruise"] = settings(cruise)
     if legs:
         p["shared"] = settings(legs)["shared"]
+    if brake:
+        from .braking import combine
+
+        p = combine(p, settings(brake)["strategy"])
+    if running:
+        p["momentum"] = settings(running)
+    if turns:
+        p["speed_turn"] = settings(turns)
     if deliberate:
         from .stride_jump import config
 
@@ -47,7 +58,19 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("name")
     cli.add_argument("--base", default="gyro1")
-    for option in ("arcs", "mid", "wall", "inverse", "feet", "cruise", "legs", "deliberate"):
+    for option in (
+        "arcs",
+        "mid",
+        "wall",
+        "inverse",
+        "feet",
+        "cruise",
+        "legs",
+        "deliberate",
+        "brake",
+        "running",
+        "turns",
+    ):
         cli.add_argument("--" + option)
     args = vars(cli.parse_args())
     dest = Path("mobility/controllers") / (args.pop("name") + ".json")

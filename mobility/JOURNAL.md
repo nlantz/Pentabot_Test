@@ -774,3 +774,57 @@ python -m mobility.posture sense1 choose1
 python -m mobility.momentum fastjump1 --workers 3 --population 36 --trials 18 --generations 40 --patience 9 --seed 1142156
 python -m mobility.turning bank1 --workers 3 --population 44 --generations 46 --trials 22 --seed 1151862 --patience 9
 ```
+
+## E32 · Driving and launching after a speed change
+
+Drive1 passed 35/54 development categories including all walk directions,
+all 16 arcs, 15/16 arc-to-straight, 9/16 analog, 4/16 sessions and
+15/16 landing-to-drive. The landing failure came from 1 ms without contact,
+with a 0.497 mm first rise and .248 s to recover. The additional tests
+gave 16/16 warm inverted launches but 0/16 cold ones, 4/16 walking
+launches, 8/16 curved launches and 10/16 turning launches. On the recorded
+driver inputs, speed was .849 m/s with 19.78°/s mean yaw error. On 48
+randomized routes speed error averaged .0964 m/s and net heading error 6.43°.
+
+Sense1 reduced the selection MSE to .2182 in 63 seconds using the same
+recorded outcomes. First flight duration passed 149/168 versus 144 for
+Choose1 and full sessions stayed at 8/16. Runner1's largest physical jump
+rose 11.94 mm on average compared with 8.18, reaching 10 mm in 126/128
+versus 17/128. The first departure averaged 1.69 ms and 0.011 mm. Zero
+first departures succeeded and running and obstacle-running jumps both
+failed all 16 live trials. Retain for the larger physical jump, with no
+claim of satisfying the requested jump. Do not ignore early separation.
+
+## E33 · Inverted rest, load transfer and the gait switch
+
+In a sampled cold inverted start the knee was moving at −5.11 rad/s after
+320 ms. An inverted rest near −.50 hip and .45 knee gave quiet support
+by 300 ms. Test elbow extension while the lower leg stays nearly level.
+Flip8 stopped after 26 generations and averaged 50.4 ms flight and 3.03 mm
+first rise on 100 training probes. The live result was 0/16 inverted jump,
+16/16 inverted translation, 12/16 turn. Reject. Sweep1 blends from measured
+joint locations into a bearing-dependent push. Its wall result was 3/16
+and wall-to-drive 1/16, down from 5/16. All 48 negative probes stayed clean.
+
+The paired Ripple3 fit explained very little variance in gyro response
+(roughly 2%). However, the human trace gave .857 m/s and 17.68°/s, and
+48 routes gave .0957 m/s speed error, 20.81°/s yaw error and 6.07° net
+error. The full-speed probe still averaged 351 ms unsupported, no passes
+in 120. Flowing cut this to 246 ms in 96 trials, but had 33.75° average
+net route error. Test its foot curves while retaining Drive1 steering,
+then coordinate the fifth foot at double rate during load transfer.
+
+Ripple3 held 40/41 straight training commands below .52 m/s but 4/14 at
+.52–.58 and 0/65 above .58. Try a longer five-beat gait with reduced
+radial load before handing off to diagonal supports. In parallel measure
+an integrated controller with the faster launch and brake selector.
+
+```sh
+python -m mobility.lever flip8 --seed 1167155 --population 36 --trials 14 --generations 44 --workers 3 --patience 9
+python -m mobility.stride_press sweep1 --workers 3 --population 38 --trials 24 --generations 38 --seed 1155124 --patience 9
+python -m mobility.bridge overlap2 --workers 3 --population 48 --trials 20 --generations 53 --patience 10 --seed 1162188
+python -m mobility.jog jog1 --workers 4 --population 46 --trials 22 --generations 52 --seed 1165173 --patience 10
+python -m mobility.assemble_drive drive2 --base ripple3 --brake sense1 --running fastjump1
+python -m mobility.benchmark drive2 --workers 3
+python -m mobility.extra drive2 --workers 3
+```

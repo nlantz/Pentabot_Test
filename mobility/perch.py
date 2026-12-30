@@ -18,6 +18,10 @@ def crouch(g, p):
 def pulse(d, age, v):
     g = d.gait
     p = d.params["perch"]
+    if "press" in p:
+        from .lever import extend
+
+        return extend(d, age, v)
     t = age + 1
     length = round(p["period"])
     u = min(1.0, t / length)
