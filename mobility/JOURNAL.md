@@ -860,3 +860,50 @@ python -m mobility.second push1 --workers 3 --population 28 --trials 31 --genera
 python -m mobility.ease ease1 --workers 3 --trials 46 --population 21 --generations 29 --patience 7 --seed 1184127
 python -m mobility.hinge flip9 --workers 2 --population 32 --trials 12 --generations 41 --seed 1179343 --patience 8
 ```
+
+## E35 · Measuring what carries over
+
+In 128 sessions, the modified timing gave 217/256 flight durations versus
+225 for Drive2. It managed 11/16 live sessions versus 10, insufficient to
+justify the regression on the larger probe. Sense2 gave 165/184 first
+durations versus 163 for Choose2, 10/16 complete sessions. On Drive2
+the additional inverted sessions were 10/16, and turning jumps improved
+from 10 to 15/16. Jog1 held 85/180 analog driver inputs, but the 48-route
+error increased to .101 m/s and net heading error reached 7.4°. Retain
+the original handoff. The double-rate support (Crossing) gave 4.50° net
+route error and .0774 m/s mean error. It was slower on the human recording
+(.804 m/s) with 26.52°/s yaw error. The control-tick probe showed large
+velocity variation and short floor gaps at the exchange of support.
+
+Drive3 combines this gait, Sense2 and Fastjump1. Of 180 full speed probes
+173 sustained velocity without considering yaw or floor contact. Mean
+speed .933 m/s, yaw error .194 rad/s, 178 ms unsupported. None sustained
+all three. The largest subsequent rises passed 10 mm on 127/128 running
+launches. No first departures passed. First duration in sessions improved
+to 228 of 256. Check a joint refinement of the supporting pairs and
+pressure feedback around the new short stroke. Compare with another
+response fit and PPO.
+
+## E36 · Reaching higher upside down
+
+Flip9 stabilized the first flight in 96/96 cold inverted presses at a mean
+7.91 mm. The elbow was against the search boundary. Increasing that angle
+to 1.37 rad (Flip10) yielded 9.22 mm over the same 96 trials. Neither met
+10 mm. Switching back to the other knee configuration at the first move
+also regressed the inverted turn to 0/16. The measured body velocity peaked
+at .54 m/s after three loading ticks and was down to .50 at the fourth.
+Test an earlier release. Also attempt to walk directly in the alternate
+IK solution, with a more vertical upper link. Do not replace the existing
+inverted controller without validating both steering and the new launch.
+
+```sh
+python -m mobility.assemble_drive drive3 --base crossing --brake sense2 --running fastjump1
+python -m mobility.benchmark drive3 --workers 4
+python -m mobility.extra drive3 --workers 4
+python -m mobility.ripple ripple4 --kind pair/crossing --workers 3 --trials 136 --generations 12 --patience 3 --seed 1782584
+python -m mobility.quickstep sync1 --workers 4 --population 42 --trials 22 --generations 42 --patience 9 --seed 1191822
+python -m mobility.train_shared crossing race3 --steps 8192 --rounds 60 --patience 12 --mode race
+python -m mobility.vertical_shin flip10 --workers 3 --population 32 --trials 12 --generations 36 --seed 1188364 --patience 9
+python -m mobility.high tall1 --workers 3 --trials 18 --population 34 --generations 36 --seed 1183122 --patience 9
+python -m mobility.unweight flip11 --workers 2 --population 28 --trials 10 --generations 36 --seed 1195844 --patience 9
+```

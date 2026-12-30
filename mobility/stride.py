@@ -35,6 +35,10 @@ class Stride:
             # Roll through the straight-knee position with the elbows still
             # supporting the body. Use encoder angles, never the spawn pose.
             q = np.array(samples["encoders"]["value"][:15]).reshape(5, 3)
+            if "high" in p:
+                from .high import walk
+
+                return walk(self, move, yaw, samples)
             if "tripod" in p:
                 from .tripod import prepare, ready
 
