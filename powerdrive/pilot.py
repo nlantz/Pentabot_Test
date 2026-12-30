@@ -12,7 +12,6 @@ class Powered(Puppet):
         self.p = p
         self.config = dict(self.config, slew=0.12)
         self.bus_cfg = w.bus.cfg
-        self.boost = False
         self.maneuver = False
         self.power(1)
 
@@ -103,7 +102,7 @@ class Powered(Puppet):
             return super().apply(outputs)
         j = self.j
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
-        if "wind" in j:
+        if "wind" in j or "burst" in j:
             tick = round((self.time - self.jumped) / 0.02)
             if tick < j["prep"] and "soft" in j:
                 self.power(j["soft"])
@@ -118,7 +117,17 @@ class Powered(Puppet):
         return self.previous.copy()
 
     def joint_change(self, action, driving):
-        return super().joint_change(action, driving) * self.scale
+        change = super().joint_change(action, driving)
+        if self.maneuver and self.active == "launch" and "burst" in self.j:
+            k = round((self.time - self.jumped) / 0.02) - self.j["prep"]
+            if k == 0:
+                # A linear change in reference velocity. Integral and
+                # configured peak slew remain bounded at every substep.
+                slope = self.j.get("slope", 0.0)
+                room = np.minimum(abs(action), 1.0 - abs(action))
+                delta = np.clip(slope * action, -room, room)
+                change = (action + np.linspace(-1.0, 1.0, 20)[:, None] * delta) / 20.0
+        return change * self.scale
 
     def pose(self, xy, down):
         q = self.gait.ik(xy, down, self.sign)
@@ -133,6 +142,32 @@ class Powered(Puppet):
         radial = self.gait.radial
         v = self.bearing
         amount = min(self.speed / 0.5, 1.0)
+        if self.active == "launch" and "burst" in j:
+            if tick < j["prep"]:
+                base = self.pose(j["span"] * radial + v * amount * j.get("preload", 0), j["crouch"])
+                self.load = self.base + (base - self.base) * min(1, (tick + 1) / j["prep"])
+                return self.load
+            if tick == j["prep"]:
+                self.load = self.reference.copy()
+            k = tick - j["prep"]
+            # Extend from the current commanded stance. Match mirrored
+            # knees even on the elbow-down inverted branch.
+            start = self.load.reshape(5, 3)
+            end = start.copy()
+            a = min(1.0, k)
+            pitch = j["burst"] + a * j["extra"]
+            knee = j["unfold"] + a * j["finish"]
+            end[:, 1] += self.sign * pitch if not self.inverted else knee - pitch
+            end[:, 2] -= knee if self.inverted else self.sign * knee
+            if k >= 2:
+                return self.pose(
+                    j["end"] * radial - amount * v * j["sweep"],
+                    j["depth"] + j["bias"] * amount * self.front,
+                )
+            end[:, 0] -= amount * j.get("turn", 0.08) * (self.gait.tangent @ v) * (1 + a)
+            end[:, 1] += self.sign * amount * self.front * j.get("trim", 0)
+            end[:, 2] += amount * self.front * j.get("toe", 0)
+            return end.ravel()
         if self.active == "launch" and "wind" in j:
             # Blend the loading stroke with the current reference so the feet
             # continue carrying load during the transition out of a gait.

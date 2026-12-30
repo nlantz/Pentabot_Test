@@ -32,7 +32,7 @@ def test_frozen_goals_and_disjoint_population():
         assert np.linalg.norm(physical(c, 2).move) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("name", ["stock", "pulse"])
+@pytest.mark.parametrize("name", ["stock", "pulse", "burst0"])
 def test_training_matches_live(name):
     p = profile(name)
     sim = Plant(p, "empty")
@@ -64,3 +64,46 @@ def test_single_press_cannot_push_or_hold():
         assert set(s.d.samples) == {"encoders", "switches", "imu"}
     assert active == {"drive", "launch", "flight"}
     assert s.d.active == "drive"
+
+
+def test_powered_keyboard_and_hud(tmp_path):
+    import os
+    import sys
+    import subprocess
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from pathlib import Path
+from PySide6.QtTest import QTest
+from powerdrive.window import QApplication, PoweredWindow, Qt, game, profile
+app=QApplication([])
+v=PoweredWindow(game(profile("burst0")),Path(sys.argv[1])/"powered.json")
+v.timer.stop()
+v.renderer.stop()
+v.reader.disconnect()
+v.reader.poll=lambda:False
+v.show()
+app.processEvents()
+w=v.windowHandle()
+QTest.keyPress(w,Qt.Key_W)
+for k,speed in [(None,.30),(Qt.Key_4,2.),(Qt.Key_3,1.),(Qt.Key_1,.12),(Qt.Key_Plus,.17)]:
+    if k: QTest.keyClick(w,k)
+    v.next_step=0
+    v.tick()
+    assert tuple(v.game.frames[-1]["cmd"]["move"])==(speed/2.,0.)
+    v.last_draw=0
+    v.draw()
+    assert f"Requested {speed:.2f} m/s" in v.hud.text()
+QTest.keyRelease(w,Qt.Key_W)
+v.close()
+""",
+            str(tmp_path),
+        ],
+        timeout=60,
+        check=True,
+        env=dict(os.environ, MUJOCO_GL="egl", QT_QPA_PLATFORM="offscreen"),
+    )

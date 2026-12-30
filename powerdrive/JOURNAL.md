@@ -64,3 +64,24 @@ were discarded. The C training observer counted self-contact against the
 body as a ground strike. Fixed the observer and restarted from generation
 zero. The official scoring path never used this observer. Regression tests
 compare positions, sensors, energy and geometry against live physics.
+
+Pulse consumed 482.6 worker seconds. None of its 96 validation trials
+passed. The loaded stance search (rise2) reached 12/12 training proxy
+passes with 34 mm clearance at generation 20, after 220.48 s on two
+workers. Stopped this branch when a direct extension from the current
+reference produced 278 mm clearance at 14/14 training proxy passes in
+its first generation. The new action controls individual hip and knee
+increments, allowing a rising reference velocity on the first control
+tick, without exceeding the commanded voltage envelope.
+
+```sh
+python -m powerdrive.learn burst1 powerdrive/recipes/burst.json --workers 2 --generations 128
+python -m powerdrive.evaluate burst0 --cases standing directional --workers 1
+python -m powerdrive.learn stride_push powerdrive/recipes/stride_push.json --workers 2 --generations 100
+```
+
+burst0 is the burst1/g0000 checkpoint. For wall jumps compare loading
+before extension with direct extension while in motion. The estimate
+of flight starts at the first physical departure in both training and
+validation. Very short gaps during the transition from a stride to
+a jump have been the primary failure in early trials.
