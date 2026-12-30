@@ -9,9 +9,12 @@ already configured checkout. These examples use Bash on Linux.
 source .venv/bin/activate
 export OPENBLAS_NUM_THREADS=1
 python -m mobility.selection
-python -m mobility.reproduce
 python -m pytest -q tests/test_mobility.py
 ```
+
+Run `python -m mobility.reproduce` separately to see the original failure.
+It intentionally exits with an assertion after the two straight-line tests
+because the preserved checkpoint misses 1 m/s.
 
 The first command after setup reconstructs the selected weights from the
 [recipe](recipe.json) and the checked-in intermediate exports. It checks equality

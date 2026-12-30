@@ -1,0 +1,9 @@
+{
+  "positive": true,
+  "curve": "bend2",
+  "post": "post1",
+  "tangent": "loft4",
+  "elevated": true,
+  "roll": "shift1",
+  "heading": "direct1"
+}

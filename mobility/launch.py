@@ -12,7 +12,12 @@ def thrust(driver):
     sign = 1 if driver.samples["imu"]["value"][2] <= 0 else -1
     direction = np.asarray(driver.direction)
     size = np.linalg.norm(direction)
-    v = direction / max(0.01, size) * min(1.0, size * 2.0)
+    strength = min(1.0, size * 2.0)
+    if "bearing_gain" in driver.params and np.linalg.norm(g.velocity) <= 0.1:
+        # At rest the stick selects a bearing. The feet need enough
+        # stroke to overcome sliding losses even at crawl speed.
+        strength = max(strength, min(driver.params["bearing_gain"], size * 10.0))
+    v = direction / max(0.01, size) * strength
     radius = driver.params.get("radius", 0.252)
     if sign < 0 and "roll_guard" in driver.params:
         # On a cold inverted start the knees may still be straightening.

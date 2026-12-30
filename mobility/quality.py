@@ -16,7 +16,11 @@ def mean(xs, precision=3):
 
 
 def table(name, split):
+    from .extra import CASES as more
+
     group = records(name, split)
+    group.update(records("extra/" + name, split))
+    cases = [*CASES, *more]
     print(f"## {name} · {split}\n")
     print(
         "Measurements include unsuccessful trials. Segment averages weight each driver input equally. "
@@ -28,7 +32,7 @@ def table(name, split):
         "| Movement | Passes | Request m/s | Speed m/s | Error m/s | Lateral m/s | Yaw error rad/s | Slip m/s | Tracking s | Response ms | No response |"
     )
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for k in CASES:
+    for k in cases:
         rows = group[k]
         parts = [c for d in rows for c in d.get("segments", [])]
         if not parts:
@@ -52,7 +56,7 @@ def table(name, split):
         "| Movement | Tilt ° | Roll/pitch rad/s | Jerk proxy rad | Torque clipped | Near limit | Power W | Energy J | Body drag ms | L1 · L2 · L3 · L4 · L5 (%) |"
     )
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
-    for k in CASES:
+    for k in cases:
         rows = [d for d in group[k] if "leg_load" in d]
         if not rows:
             continue
@@ -71,6 +75,14 @@ def table(name, split):
         drag = mean([r["drag"] * 1000 for r in rows], 1)
         loads = " · ".join(f"{x:.1f}" for x in np.mean([r["leg_load"] for r in rows], axis=0) * 100)
         print("| " + " | ".join([k, *cols, drag, loads]) + " |")
+    recovery = group["recovery"]
+    times = [1000 * r["recovery"] for r in recovery if r.get("recovery") is not None]
+    if times:
+        print(
+            f"\nThe longest stable tracking interval after the disturbed start began after "
+            f"{np.mean(times):.1f} ms on average, at most {max(times):.1f} ms "
+            f"among {len(times)}/{len(recovery)} trials with a measured interval."
+        )
     print(
         "\nFlight statistics use only the first detected departure. The count column shows how many trials "
         "had one. Recovery is time to the longest stable tracked period after landing when present. "
@@ -80,7 +92,7 @@ def table(name, split):
         "| Movement | Passes | Departures | COM rise mm | Air ms | Controlled | Recovery ms | Wall Ns | Wall J | Two-wall hold ms |"
     )
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for k in G["maneuvers"]:
+    for k in [*G["maneuvers"], *(key for key, base in more.items() if base in G["maneuvers"])]:
         rows = group[k]
         if not rows:
             continue

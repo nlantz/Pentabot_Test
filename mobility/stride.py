@@ -94,6 +94,12 @@ class Stride:
         if "heading" in p:
             from .heading import observe
 
+            if "gain_schedule" in p and (
+                getattr(self, "tracking", False) or np.linalg.norm(move) > 0.38
+            ):
+                from .gains import schedule
+
+                p = dict(p, heading=schedule(self, command))
             trim_rate = observe(self, p["heading"], command, imu[5])
             if np.linalg.norm(self.velocity[:2]) > 0.38 and np.linalg.norm(move) < 0.35:
                 rate = p["heading"]["decel"]

@@ -39,7 +39,8 @@ def necessary(position, velocity, seconds, mu, gravity, rise):
 
 
 def audit(job):
-    name, key, index = job
+    name, key, index, *mode = job
+    skill = mode[0] if mode else "climb"
     seed = seed_for("validation", key, index)
     scene, spawn, stages = plan(SPEC, key, seed)
     g = build(name, scene, seed)
@@ -74,13 +75,18 @@ def audit(job):
     goal = SPEC["targets"]["brace"]
     mu = max(v["wall0"] for v in SPEC["arena"]["pairs"].values())
     assert abs(w.mass - 2.0) < 1.0e-8 and mu == 0.55
-    spans = intervals(np.array([holding(r, "climb", goal) for r in meter.rows]))
+    spans = intervals(np.array([holding(r, skill, goal) for r in meter.rows]))
     result = []
     for start, stop in spans:
         x = centers[start]
         speed = (x - centers[start - 1]) / w.dt
         example = necessary(
-            x, speed, goal["hold_s"], mu, -w.model.opt.gravity[2], SPEC["targets"]["climb"]["rise"]
+            x,
+            speed,
+            goal["hold_s"],
+            mu,
+            -w.model.opt.gravity[2],
+            SPEC["targets"]["climb"]["rise"] if skill == "climb" else -x[2],
         )
         example.update(start=start * w.dt, ms=int(stop - start))
         result.append(example)

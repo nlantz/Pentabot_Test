@@ -2,6 +2,9 @@
 
 from dataclasses import replace
 from math import degrees, hypot
+from time import monotonic
+from PySide6.QtCore import Qt
+from workbench.design import PERIOD
 from PySide6.QtWidgets import QApplication
 from workbench.devices import Device
 from workbench.pilot import Pilot
@@ -17,7 +20,13 @@ class SpeedKeys(Device):
 
 class SpiderWindow(Pilot):
     def __init__(self, game, out):
+        self.last_draw = 0.0
+        # The offscreen renderer resolves this buffer on every redraw.
+        # Single-sample rendering keeps the display responsive on software GL.
+        game.world.model.vis.quality.offsamples = 0
         super().__init__(game, out=out)
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.setInterval(2)
         self.keyboard = SpeedKeys(profile=self.keyboard.profile)
         self.setWindowTitle("Pentabot   /   Locomotion")
 
@@ -33,7 +42,24 @@ class SpiderWindow(Pilot):
         else:
             super().keyPressEvent(event)
 
+    def tick(self):
+        # Anchor each live decision to the preceding deadline. Rendering can
+        # take more than one control period on a software OpenGL device.
+        # Poll controls anew for every tick, and bound any catch-up after stalls.
+        due = self.next_step
+        paused = self.frozen
+        super().tick()
+        if not (paused or self.frozen or self.replay or self.slow) and self.next_step != due:
+            self.next_step = max(due + PERIOD, self.next_step - 3 * PERIOD)
+
     def draw(self):
+        now = monotonic()
+        if not self.dirty:
+            return
+        if not (self.frozen or self.replay or self.slow):
+            if now >= self.next_step and now - self.last_draw < 0.095:
+                return
+        self.last_draw = now
         super().draw()
         if self.replay or self.game.ended:
             return

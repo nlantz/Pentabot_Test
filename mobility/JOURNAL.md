@@ -1082,3 +1082,104 @@ python -m mobility.softstep soft1 --workers 3 --trials 23 --population 24 --gene
 python -m mobility.settle drive6 --workers 2 --batches 18
 python -m mobility.absorb catch1 --workers 3 --trials 16 --population 22 --generations 25 --patience 7 --seed 1266107
 ```
+
+## E43 · Approach, lift and inverted acceleration
+
+The settling experiment used 648 new approaches, with ten trials from each
+physical start and 1,536 elapsed seconds over two workers. The baseline had
+560 outcomes below .3 on the Coast loss. Every confidence threshold and
+duration regressed, with 398–558 below .3. This screen tests height,
+duration, tilt and clearance before landing. Retain the immediate brake.
+
+Soft1 parameter search (saved as cushion_param to preserve the previous
+Soft1 controller) on Drive6 produced Cushion1. On 128 training approaches
+per wall case, the first duration target was reached 82 and 85 times,
+versus 82 and 89. Work thresholds were reached 28 and 28 times versus
+34 and 29. Development wall and wall to drive changed from 4 and 2 to
+3 and 3. Walking and arc jumps declined by one each to 10 and 11 of
+16. Turn jumps stayed at 15/16. Reject.
+
+Catch1 with load-dependent braking (Catchrun) produced 0 qualifying first
+departures in 160 training runs. Largest subsequent flights above 10 mm
+declined from 158 to 152 and mean peak went from 11.98 to 11.90 mm.
+Running launch, running obstacle and running landing each failed 16/16.
+Reject.
+
+The Shift1 inverted transfer (Shifted) increased speed from .697 to .726
+m/s, reduced yaw error from .372 to .322 rad/s and halved latency from
+98 to 50 ms on validation. Tracking was still only .119 s with zero
+passes. Inverted walking, turning, jumping and arcs retained 16/16.
+Inverted landing remained 10/16. Net route drift rose from 5.42° to
+5.63°. Integrate with Direct1 to address drift. Drive7 achieved 4.06°
+mean route drift at .1018 m/s error, with identical results to Ahead
+on the original upright commands.
+
+## E44 · Handoff and feedback scheduling
+
+Experiment with switching to alternating supports at .570, .642, .707
+and .760 m/s. In 320 mixed straight and turning approaches per threshold
+between .571 and .748 m/s, 0, 9, 15 and 12 held all three instantaneous
+limits for .5 s. Mean unsupported time fell from 62.7 ms to 16.9 ms
+at the cost of speed errors increasing from .035 to .126 m/s. The
+1,280 rollouts used 382 seconds. Retain the original threshold. Test
+strong feedback during command changes and reduced gains during steady
+driving, conditional on gyro history. Require lower drift without
+sacrificing tracking or wall avoidance in the comparison.
+
+```sh
+python -m mobility.package drive7 --positive --curve bend2 --post post1 --tangent loft4 --elevated --roll shift1 --heading direct1
+python -m mobility.benchmark drive7 --workers 5
+python -m mobility.extra drive7 --workers 2
+python -m mobility.crossover drive7 --workers 2 --count 320
+python -m mobility.gains
+python -m mobility.driving adapt1 adapt2 adapt3 adapt4 --count 48 --workers 3
+python -m mobility.human adapt1 adapt2 adapt3 adapt4
+```
+
+## E45 · Selection and independent checks
+
+None of the four variable-gain variants reduced average drift on the
+48 matched routes. The closest, Adapt1, gave 4.0635° versus 4.0633° for
+Drive7 and reduced speed on the original drive from .814 to .809 m/s.
+Adapt4 raised that speed to .819 m/s but increased route drift to 4.89°.
+Reject them. Drive7 and Drive6 had identical pass and fail outcomes
+on all 1,152 development trials. Select Drive7 for lower route drift,
+improved inverted acceleration and lower lateral error and net rotation
+on the human recording. Record the tradeoffs. Absolute full-speed
+upright yaw rose from .179 to .193 rad/s. Upright speed fell from .930
+to .927 m/s. Average tilt on the recording rose from 4.71° to 5.47°.
+
+The [matched removal tests](ABLATION.md) used 945 elapsed seconds.
+Without heading control, mean drift rose from 6.08° to 26.82° across
+48 new drives. Removing shared joint PPO increased unsupported time from
+186.5 ms to 198.0 ms. Removing the foot residual reduced analog tracking
+from 68/144 to 64. Removing the fifth foot's separate support stroke
+increased unsupported time to 238.5 ms. None solved the run. The
+[contact analysis](FAILURES.md) reproduced stored pass counts and energy.
+The [eight long drives](ENDURANCE.md) had no unauthorized pushes or
+holds. One inverted obstacle drive reached 25.9° peak tilt. No maneuver
+passes are inferred from this stress test.
+
+The offscreen Qt drive advanced just 3.20 simulated seconds in 6.80 wall
+seconds under its original display schedule. Profiling identified repeated
+generic NumPy axis handling for the same 3D vector calculation in the foot
+contact log. Expand that cross product with the same arithmetic and check
+equality against the old formula at each sampled contact. No change to
+physics, controller information or scoring. Bound timer slippage and skip
+display frames when rendering is late. Use single-sample offscreen rendering.
+A repeat measured 6.48 simulated seconds in 6.61 wall seconds with 94 draws.
+Performance depends on the display and CPU load. The original repro still
+failed at .294 and .259 m/s with the same measured contact fractions.
+
+```sh
+python -m mobility.ablate drive7 --workers 3 --count 144
+python -m mobility.endurance drive7 --count 8 --segments 128 --workers 3
+python -m mobility.audit drive7 --workers 3
+python -m mobility.constraints drive7 --workers 3
+python -m mobility.saturation original drive7 --workers 5
+python -m mobility.recording original drive7
+python -m mobility.evidence drive7 walk90 standing run inverted inverted_jump running obstacle_standing landing_drive wall_drive climb arc --verify
+python -m mobility.evidence drive7 wall_drive --index 6 --verify
+python -m mobility.evidence drive7 session --index 1 --verify
+python -m mobility.evidence drive7 session --index 0 --verify
+```

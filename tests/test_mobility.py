@@ -263,3 +263,24 @@ def test_press_in_free_flight_only_enables_one_deliberate_push():
         assert d.active == mode
     assert d.pushed == pytest.approx(0.16)
     assert sum(e["status"] == "accepted" and e["skill"] == "wall" for e in d.history) == 1
+
+
+def test_contact_velocity_log_matches_reference_vector_product():
+    from workbench.contact import velocity
+
+    g = game(SPEC, "best")
+    w = g.world
+    contacts = 0
+    for j in range(72):
+        g.tick(Command(j * 0.02, (0.3, -0.17), yaw=0.83))
+        for c in w.data.contact:
+            for gid in c.geom:
+                body = w.model.geom_bodyid[gid]
+                expected = np.zeros(3)
+                if body:
+                    speed = w.data.cvel[body]
+                    r = c.pos - w.data.subtree_com[w.model.body_rootid[body]]
+                    expected = speed[3:] + np.cross(speed[:3], r)
+                    contacts += 1
+                np.testing.assert_array_equal(velocity(w, gid, c.pos), expected)
+    assert contacts > 100

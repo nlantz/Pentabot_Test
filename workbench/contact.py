@@ -131,7 +131,11 @@ def velocity(w, gid, point):
         return np.zeros(3)
     d = w.data
     v = d.cvel[bid]
-    return v[3:] + np.cross(v[:3], point - d.subtree_com[w.model.body_rootid[bid]])
+    # Fixed-size 3D cross product for the contact log. Avoid generic
+    # broadcasting and axis normalization at every sampled foot contact.
+    x, y, z = point - d.subtree_com[w.model.body_rootid[bid]]
+    a, b, c = v[:3]
+    return v[3:] + np.array([b * z - c * y, c * x - a * z, a * y - b * x])
 
 
 class Contacts:
