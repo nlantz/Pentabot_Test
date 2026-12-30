@@ -50,6 +50,10 @@ def thrust(driver):
             target = q.copy()
             target[:, 1] += -0.12 * min(age + 1, 4) if age < 4 else 0.10
             return target.ravel()
+    if "table" in driver.params and not size and np.linalg.norm(g.velocity) > 0.1:
+        from .table import transfer
+
+        return transfer(driver, age, sign)
     if "gather" in driver.params and not size and np.linalg.norm(g.velocity) > 0.1:
         from .gather import push
 

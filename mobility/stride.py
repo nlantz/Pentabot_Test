@@ -270,4 +270,9 @@ class Stride:
             reaction(self, p["heading"], desired)
         delta = 0 if self.prev is None else desired - self.prev
         self.prev = desired
-        return desired + p.get("feed", 0.0) * delta
+        target = desired + p.get("feed", 0.0) * delta
+        if "ripple" in p:
+            from .ripple import correction
+
+            target[::3] += correction(self, p["ripple"])
+        return target

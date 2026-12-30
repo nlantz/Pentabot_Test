@@ -629,3 +629,37 @@ For the cold start, test three stationary supports while two free legs reverse.
 python -m mobility.vault vault1 --workers 3 --population 22 --trials 20 --generations 35 --seed 1125573 --patience 8
 python -m mobility.tripod flip7 --seed 1123195 --workers 2 --population 30 --trials 16 --generations 40 --patience 9
 ```
+
+## E27 · Warm jumps, wall forces and trajectory correction
+
+The 14 control and plant tests passed again on Gyro1. Five recordings,
+including failed runs and obstacle jumps, reproduced tick-for-tick.
+Changing the shoulder and knee pulse (Vertical1) increased mean COM rise
+from 10.87 to 12.73 mm on 16 standing trials. After an inverted start
+and ordinary settling, the separate warm jump probe improved from 2 to 30
+of 32 controlled departures. After driving it improved from 26 to 31. The
+cold inverted jump still failed 16/16, and full sessions dropped from 5 to 4.
+Retain the new pulse for inverted jumps after the knee roll. Flip7
+retained both inverted walking and turning at 16/16, yet failed every cold
+jump. The longer secondary flight averaged just 52.5 ms. Reject that roll.
+
+Weightshift increased mean two-wall hold from 5.5 to 19.9 ms on Climb,
+peak from 16 to 54 ms and maximum rise from .26 mm to 6.35 mm against
+180 mm requested. No successful corner trials. Check a stronger reach
+bound including the measured incoming momentum. Feet1 plateaued at
+327,680 PPO steps with best fixed score .269 versus .161. It achieved
+53 sustained trials of 150 analog training probes from index 4050.
+Test earlier entry to a slower pair gait tuned at .58 to .80 m/s.
+Investigate a shared displacement actor on the pressure-compensated
+fast gait using a reward that includes uninterrupted tracking duration.
+Test a shoulder response model identified using small commanded reference
+changes. Finally try landing all five toes at a common height without
+first returning them to neutral when braking for a jump.
+
+```sh
+python -m mobility.cruise cruise1 --workers 3 --seed 1126287 --population 42 --trials 16 --generations 52 --patience 9
+python -m mobility.ripple ripple1 --kind curve/gyro1 --workers 3 --trials 168 --generations 15 --patience 4 --seed 1751262
+python -m mobility.train_shared load1 race1 --mode race --rounds 135 --patience 16
+python -m mobility.table table1 --workers 3 --seed 1128367 --trials 20 --population 32 --generations 41 --patience 9
+python -m mobility.cone weightshift --workers 2
+```

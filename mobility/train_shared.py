@@ -94,6 +94,8 @@ class Env(gym.Env):
                 self.speed = r.uniform(0.405, self.ceiling)
             else:
                 self.speed = 1.0 if r.random() < 0.6 else r.uniform(0.65, 1.0)
+            if self.mode == "race":
+                self.speed = max(0.79, self.speed)
             self.move = tuple(self.axis * self.speed)
             self.yaw = r.uniform(-1.0, 1.0) if r.random() < 0.17 else 0.0
             self.remaining = int(r.integers(35, 113))
@@ -133,6 +135,15 @@ class Env(gym.Env):
                 - 0.09 * min(abs(err).max() ** 2, 4.0)
                 - 0.18 * gap.max()
             )
+        if self.mode == "race":
+            self.streak = min(25, self.streak + 1) if good.all() else 0
+            value += (
+                0.045 * self.streak
+                - 0.3 * gap.mean()
+                - 0.24 * gap.max()
+                - 0.09 * min(abs(err).max() ** 2, 4.0)
+                - 0.08 * min(2.0, abs(self.plant.w.data.qvel[2]) * 10.0)
+            )
         self.remaining -= 1
         self.n += 1
         self.t += 1
@@ -161,7 +172,7 @@ def main():
     parser.add_argument("--steps", type=int, default=8192)
     parser.add_argument("--rounds", type=int, default=80)
     parser.add_argument("--patience", type=int, default=12)
-    parser.add_argument("--mode", choices=["shared", "feet"], default="shared")
+    parser.add_argument("--mode", choices=["shared", "feet", "race"], default="shared")
     args = parser.parse_args()
     torch.set_num_threads(1)
     root = Path("runs/mobility/ppo") / args.name

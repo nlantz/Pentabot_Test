@@ -40,3 +40,12 @@ class FootActor(LocalActor):
         xy = (g.mount + span * np.cos(yaw) + radial)[:, None] * g.radial
         xy += (span * np.sin(yaw) + lateral)[:, None] * g.tangent
         return g.ik(xy, down + height, sign)
+
+
+class RunActor(FootActor):
+    """Compensate for a shorter double-support phase on the fast gait."""
+
+    def prepare(self, d):
+        mix = np.clip((np.linalg.norm(d.move) - 0.615) / 0.185, 0.0, 1.0)
+        obs = self.features(d, d.move, d.yaw, d.samples, update=True)
+        self.previous = 0.47 * self.previous + 0.53 * mix * self.predict(obs)

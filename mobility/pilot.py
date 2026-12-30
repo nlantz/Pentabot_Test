@@ -74,6 +74,11 @@ class Puppet(Controller):
             from .feet import FootActor
 
             self.feet = FootActor(params["feet"])
+        self.race = None
+        if "race" in params:
+            from .feet import RunActor
+
+            self.race = RunActor(params["race"])
         self.residual = None
         if "ppo" in params:
             from .residual import Residual
@@ -118,11 +123,15 @@ class Puppet(Controller):
                 if self.residual:
                     obs = self.residual.observe(self.gait, self.move, self.yaw, self.samples)
                 offset = self.shared.adjust(self) if self.shared else None
+                if self.race:
+                    self.race.prepare(self)
                 if self.feet:
                     self.feet.prepare(self)
                 target = self.gait.target(self.move, self.yaw, self.samples)
                 if self.feet:
                     target = self.feet.correct(self, target)
+                if self.race:
+                    target = self.race.correct(self, target)
                 if offset is not None:
                     target += offset
                 if self.residual:
