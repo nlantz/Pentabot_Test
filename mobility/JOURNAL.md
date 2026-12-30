@@ -1287,3 +1287,32 @@ python -m mobility.circuits drive10 --additional --workers 2
 python -m mobility.range_test drive10 --workers 6
 python -m mobility.range_test drive10 --impact --workers 6
 ```
+
+## E49 · Independent evaluation
+
+Hypothesis before scoring was that the integrated controller would retain
+low-speed tracking, directional launch and inverted support outside the
+development set. No changes to the selected model after 94b8f84. Ran E47
+as written with seven workers, 17:47:33–19:42:39 UTC, 47,993 worker
+seconds. The [matrix](MATRIX.md) records all 7,200 trials, including the
+additional suite. No simulation exceptions, unsafe scores or initial
+overlaps. Deepest measured dynamic contact was 2.72 mm. These checks
+do not imply safe operation on hardware.
+
+43 of 72 rows met the observed 95% threshold, including four driver
+authority checks. 33 reached 100/100. Only those 33 have individual 95%
+Wilson lower bounds over 95%. Walking passed all eight bearings, and all
+ordered changes between idle, walking, turning and arcs met the threshold.
+Drive10 gained the arc-to-straight and turn-to-jump rows relative to its
+development threshold and lost delayed inverted and inverted directional
+jumping. Mixed upright sessions passed 82/100, inverted 52/100. Standing
+launch averaged 10.62 mm COM rise, directional 12.31 mm. Neither cleared
+the configured obstacle. A wall jump passed 25/100, all corner moves failed.
+
+The 1 m/s request produced 0.928 m/s upright with just 130 ms of sustained
+tracking on average. Inverted running achieved 0.723 m/s with 112 ms.
+Running jumps lasted 1.1 ms on the first loss of contact. No credit for a
+later hop. The [physical results](PHYSICAL.md) include all attempts.
+The final set is spent. Keep it out of all training and selection.
+Further measurements will test reproducibility and the causes of support
+loss using separate inputs. Any future replacement needs a new holdout.
