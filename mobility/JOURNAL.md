@@ -1533,3 +1533,49 @@ This study is independent of the locked suite.
 ```sh
 python -m mobility.wall_audit --workers 8
 ```
+
+The [paired motor audit](WALL.md) took 4,194 worker seconds on eight
+workers. Zero initial overlaps beyond roundoff. No wall action before
+a second press, no unrequested holds, zero measured torque across
+5,960 upright Drive10 coasting samples with a single press. With two
+presses the upright wall skill engaged 52/100 times for each pilot,
+but the physical test passed 11/100 on Drive10 and 12/100 on Straight.
+Inverted attempts made wall contact but never entered the wall skill.
+Every inverted negative probe also failed the launch and flight sequence.
+No inverted coasting samples, so no torque conclusion there. Rerun the
+200 inverted Drive10 approaches and log the controller's switch readings
+on exit from launch. Do not change the dispatch rules or the scores.
+
+```sh
+python -m mobility.inverted_trace
+```
+
+The 200 repeated inverted approaches took 131.4 s on eight workers.
+All 200 began in launch and went directly back to drive. No sampled
+decision during launch had every switch clear. Of 100 deliberate second
+presses, 74 came during launch and 26 during drive. None entered the wall
+skill. On these matched approaches 53/100 single presses achieved a
+controlled physical departure by the launch measurement. A latched foot
+can therefore obscure the event the dispatch logic needs. This is a
+specific failure of the current controller. It does not establish the
+impossibility of an inverted wall jump. Test an encoder and IMU history
+estimate of unloading in a future run. Preserve the second-press guard
+and reject any version that pushes on the first press alone.
+
+## Handoff
+
+Local-only results. Drive with `./drive-spider` and select 2. Use
+`.venv/bin/python -m mobility.walking_pilot` for the separate walking
+experiment. The [capability matrix](MATRIX.md) and [driver guide](README.md)
+summarize the result. There is no complete pass. All benchmark inputs
+and the selected pilot remain pinned. The final seeds must stay out of
+future optimization. The [training instructions](TRAINING.md) and
+[compute ledger](COMPUTE.md) identify resume points. Do not reuse a
+cached experiment name for a different controller.
+
+Recommended next work is predictive support transfer through the fast
+gait. Compare it to Drive10 on identical development inputs including
+the previously passing low-speed transitions. For inverted wall entries,
+measure the timing of unloaded feet and the actual loaded wall impulse
+separately. Reserve another independent final population before making
+any replacement claim.

@@ -112,6 +112,12 @@ to 39 control ticks. The improved ending heading hides visible oscillation.
 On development, wall jump into drive also fell from 5/16 with the earlier
 gyro1 controller to 2/16 with Drive10. Neither met the reliability target.
 
+A [separate matched wall study](WALL.md) found 11/100 successful
+upright wall jumps with Drive10 and 0/100 inverted. Neither pilot
+requested a wall push before the second press. The inverted trials
+also failed the required single-press reach sequence. A foot touching
+the wall does not mean a wall jump is available.
+
 ## Optional experiment for straight walking
 
 Run `.venv/bin/python -m mobility.walking_pilot` and press **2** to

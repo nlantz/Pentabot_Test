@@ -134,6 +134,7 @@ python -m mobility.slow_heading --straight --workers 6
 python -m mobility.routes --workers 6
 python -m mobility.studies
 python -m mobility.wall_audit --workers 8
+python -m mobility.inverted_trace
 ```
 
 The [matrix](MATRIX.md) compares each case with the original. Its generator
