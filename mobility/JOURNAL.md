@@ -1579,3 +1579,13 @@ the previously passing low-speed transitions. For inverted wall entries,
 measure the timing of unloaded feet and the actual loaded wall impulse
 separately. Reserve another independent final population before making
 any replacement claim.
+
+### Release check
+
+At 21:59 UTC a clean Git export of cda28c0 with the local virtual
+environment resolved both pilots, verified all 171 pinned files and
+passed all 19 locomotion tests in 20.02 s. Re-simulated all 15 Drive10
+development replays on seven workers. Commands, active skills, positions,
+actions and velocities matched, including the failed cases. All official
+records, supplemental diagnostic archives and local documentation links
+were checked. Only this release note was added after the clean export.
