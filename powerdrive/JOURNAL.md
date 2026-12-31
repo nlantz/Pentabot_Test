@@ -335,3 +335,31 @@ a time-continuous foot path, four staggered supports and open-loop
 damping and inertia compensation on each millisecond of the 50 Hz
 commands. No new observations. Limit each reference increment before
 integration and test against the live servo.
+
+## Transfer to new running inputs
+
+The 512 pairs of training starts with 24 takeoff curves used about
+2,500 seconds on three workers. A four-network classifier (64 and 40
+tanh units) predicted a preferred curve from 61 driver and sensor
+features. A split within training gave 29/103 for the best fixed
+curve, 30/103 for predicted and 74/103 for the best possible hindsight
+choice. Fitting took 14 seconds. Live validation took 454 worker seconds
+and matched balanced with 3/16 running, 0/16 driving after a run jump,
+0/16 running obstacle. Reject the selector. Test continuing the sweeping
+movement into the third 20 ms of takeoff to avoid the very short gaps
+at 43 ms. Also train a slower jog with sustained floor support.
+
+```sh
+python -m powerdrive.fit phase phase1
+python -m powerdrive.evaluate phase1 --cases running run_landing obstacle_running --workers 2
+python -m powerdrive.learn sweep powerdrive/recipes/sweep.json --workers 2 --generations 76
+python -m powerdrive.learn jog powerdrive/recipes/jog.json --workers 2 --generations 104
+python -m powerdrive.learn rebound powerdrive/recipes/rebound.json --workers 2 --generations 50
+```
+
+Catch1 stopped after generation 39 (2,623 s). Springback stopped
+after generation 24 (1,520 s). Generation 10 gave 127/150 inverted
+landing recoveries even though the small internal check had 35/36
+combined. All 150 inverted directional jumps passed in the same larger
+comparison. Rebound starts from lower voltage and samples more landing
+drives to reduce the cost of an unreliable handoff.

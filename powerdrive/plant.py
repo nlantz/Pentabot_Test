@@ -95,7 +95,7 @@ def cached(scene, voltage, watts):
     return Plant(dict(watts=watts, voltage=voltage), scene)
 
 
-def episode(p, key, i):
+def episode(p, key, i, move_scale=1.0):
     seed = seed_for("train", key, i)
     scene, spawn, parts = schedule(robot(p), key, seed)
     sim = cached(scene, p.get("voltage", 1), p["watts"])
@@ -107,6 +107,8 @@ def episode(p, key, i):
     tick = 0
     for name, count, fields in parts:
         f = fields.copy()
+        if move_scale != 1.0:
+            f["move"] = tuple(np.asarray(f["move"]) * move_scale)
         for t in range(count):
             cmd = Command(0.02 * tick, **f)
             sim.act(cmd)

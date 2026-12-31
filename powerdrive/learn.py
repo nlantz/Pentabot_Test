@@ -188,7 +188,8 @@ def sample(args):
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
-            return measure(p, key, i)
+            pace = metrics[0] if metrics and metrics[0] in ("jog", "pace", "varied") else None
+            return measure(p, key, i, pace)
         row = screen(p, key, i)
         if metrics and metrics[0] == "running":
             row[0] += 2 * min(0.3, row[6]) - 0.4 * min(1.0, row[3]) - row[5]

@@ -153,6 +153,8 @@ class Powered(Puppet):
                     and not getattr(self.gait, "stood_up", False)
                 ):
                     return stride(self, self.p["high_race"])
+                if "jog" in self.p and np.linalg.norm(self.input.move) <= self.p.get("jog_limit", 1.1):
+                    return stride(self, self.p["jog"])
                 return stride(self, self.p["race"])
             self.racing = False
             self.power(1)

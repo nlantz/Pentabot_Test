@@ -53,10 +53,18 @@ def stride(d, p):
     return d.previous.copy()
 
 
-def measure(p, key, i):
+def measure(p, key, i, pace=None):
     poses = []
     data = []
-    for name, c, s in episode(p, key, i):
+    scale = 1.0
+    if pace:
+        # Independent train-only requests, from easy tracking to one m/s.
+        scale = {
+            "jog": 0.3,
+            "pace": 0.5,
+            "varied": np.random.default_rng(i + 173355).uniform(0.27, 0.53),
+        }[pace]
+    for name, c, s in episode(p, key, i, scale):
         if name == "settle":
             continue
         poses.append(s.w.data.qpos[7:].copy())
@@ -102,6 +110,24 @@ def measure(p, key, i):
             - 2 * spin
         )
         score -= 35 * max(0, jerk - 0.08) + 0.04 * max(0, w - 75)
+    if pace:
+        steady = (np.abs(r[:, 14]) < 0.245) & (r[:, 15] < 0.99) & good
+        hold = sustained(steady)
+        loss = 110 * max(0, jerk - 0.08) + max(0, depth - 5.5) + 0.1 * max(0, w - 70)
+        load = (r[:, 19:24].sum(axis=0) / max(1.0, r[:, 19:24].sum()) > 0.03).sum()
+        score = (
+            5 * good[a].mean()
+            + 5 * steady[a].mean()
+            + 0.013 * min(500, n)
+            + 0.014 * min(200, hold)
+            - 12 * spin
+            - 11 * side
+            - 27 * error[a].mean()
+            - 9 * air
+            - 2 * wobble
+            - loss
+            - 1.4 * max(0, 4 - load)
+        )
     passed = (
         n >= 500
         and abs(mean - target) <= 0.2

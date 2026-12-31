@@ -18,6 +18,13 @@ def extend(d, j, ref, k, amount):
         d.launch_q = q + j["momentum"] * 0.02 * dq
         d.launch_xy = xy
         d.launch_height = down * d.sign
+    if k >= 2 and "withdraw" in j:
+        # Keep following the initial swept path through the unloading
+        # transition. Avoid driving an extended leg back into the ground.
+        span = d.launch_xy - j["stroke"] * d.bearing
+        down = d.launch_height + j["extend"] + j["roll"] * d.front
+        goal = d.pose(span, down)
+        return d.reference + j["withdraw"] * (goal - d.reference)
     if k >= 2:
         return d.pose(
             j["end"] * d.gait.radial - j["sweep"] * d.bearing, j["depth"] + j["bias"] * d.front
