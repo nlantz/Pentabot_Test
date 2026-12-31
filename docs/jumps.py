@@ -14,7 +14,7 @@ MINT, BLUE, PEACH = "#65f3ce", "#7bcdff", "#ff9469"
 WHITE, MUTED, BACK = "#ebf7fc", "#96b6c7", "#081722"
 
 
-def trajectory(path):
+def trajectory(path, *, passed=True):
     record = read(path)
     trial = record["benchmark"]
     _, p = evaluate.variant(check(), trial["high"])
@@ -42,7 +42,8 @@ def trajectory(path):
     try:
         evaluate.game = game
         result = evaluate.trial(p, trial["case"], trial["seed"])
-        assert result == trial["result"] and result["passed"]
+        assert len(frames) == len(record["frames"])
+        assert result == trial["result"] and result["passed"] == passed
     finally:
         evaluate.game = original
     edges = [i for i, r in enumerate(frames) if r[1]]

@@ -1,46 +1,67 @@
-![Pentabot walking in MuJoCo. Five legs, fifteen joints, one driver.](docs/pentabot.gif)
+![Pentabot in MuJoCo. A sprint across a measured grid, a standing high jump over the one-metre line and a two-press wall jump.](docs/showcase.gif)
 
 <p align="center">
-  <a href="#first-drive"><b>First drive</b></a> &nbsp; · &nbsp;
-  <a href="powerdrive/README.md">Powered jumps</a> &nbsp; · &nbsp;
+  <a href="#first-drive"><b>Drive it</b></a> &nbsp; · &nbsp;
   <a href="#ubuntu-setup">Install</a> &nbsp; · &nbsp;
-  <a href="mobility/MATRIX.md">Results</a> &nbsp; · &nbsp;
-  <a href="mobility/replays">Replays</a> &nbsp; · &nbsp;
-  <a href="mobility/TRAINING.md">Train</a> &nbsp; · &nbsp;
+  <a href="powerdrive/MATRIX.md">Results</a> &nbsp; · &nbsp;
+  <a href="powerdrive/replays/README.md">Replays</a> &nbsp; · &nbsp;
+  <a href="powerdrive/README.md#reproduce-the-controller">Train</a> &nbsp; · &nbsp;
   <a href="Pentabot.step">STEP model</a>
 </p>
 
 # Pentabot
 
-**How far can you get on five identical legs?** Pentabot is a human-driven
-robot in MuJoCo. You choose the direction, speed and moment to jump. A
-hybrid controller turns that input into fifteen joint commands. The feet
-have to find traction, the motors share a power budget, and a missed wall
-jump ends in a fall.
+**Five legs. Fifteen joints. One driver.** You steer the spider, choose
+when to jump and decide whether to push off a wall. The controller
+coordinates the legs. MuJoCo simulates every footfall at 1,000 Hz.
 
-The [banner](docs/banner.py) follows a recorded keyboard drive. Each pose
-comes from a fresh physics simulation checked against the recording.
+The three clips play at one-third speed. The sprint camera follows the
+body across a fixed grid. The two side views use different scales.
+Each pose comes from a [fresh simulation](docs/showcase.py) checked
+against a recorded trial.
+
+| Watch | What happened in the clip | Held-out result |
+|---|---|---:|
+| [Sprint](powerdrive/replays/sprint-fail.json.gz) | Averaged **1.99 m/s** but tracked the command continuously for only 37 of the required 500 ms. | 0/100 |
+| [High jump](powerdrive/replays/high-standing-pass.json.gz) | The lowest point of the spider reached **1.018 m** above the floor before a controlled landing. | 100/100 |
+| [Wall jump](powerdrive/replays/wall-pass.json.gz) | The second press came 180 ms after takeoff was requested. The feet delivered **2.57 N·s** of impulse against the wall. | 91/100 |
 
 ## First drive
 
-After [setup](#ubuntu-setup), start the powered pilot from the repository root.
+After [setup](#ubuntu-setup), launch the powered pilot from the repository root.
 
 ```sh
 ./drive-powered
 ```
 
-**Try H, then J from rest.** The lowest point of the robot cleared a
-metre and it landed under control in 100 of 100 upright high jumps.
-For a wall jump, hold **W** to walk toward the wall. Tap **J** just
-before the front feet touch, then tap **J** again in flight. Try **L**
-for slow motion. The second press is yours.
+**WASD** moves relative to the white arrow. **Q/E** turns. Start with
+room to move and try these three inputs.
 
-![Two recorded jumps in slow motion. The standing jump clears one metre. A second press triggers the wall push.](docs/jumps.gif)
+| Move | Controls |
+|---|---|
+| Sprint | Press **4** and hold **W**. Release **W** to stop or press **2** to return to walking speed. |
+| High jump | From rest, tap **H** until the HUD says HIGH, then press **J**. |
+| Wall jump | Press **2** to walk toward a wall. Tap **J** just before the front feet touch. Keep moving toward the wall, release **J** and tap it again in flight. Without the second press the feet reach out and the spider falls. |
 
-These are the first passing [high jump and wall push](powerdrive/replays)
-from the held-out set. The [side views](docs/jumps.py) use different
-scales and play at one-third speed. Each pose comes from a new simulation
-checked against the recording.
+Use **L** for slow motion, **Space** to pause and **V** for replay.
+The [driving checks](powerdrive/DRIVING.md) show why the timing of
+the first jump matters on a long approach.
+
+<details>
+<summary><b>Replay the three clips locally</b></summary>
+
+```sh
+./drive-powered --replay powerdrive/replays/sprint-fail.json.gz
+./drive-powered --replay powerdrive/replays/high-standing-pass.json.gz
+./drive-powered --replay powerdrive/replays/wall-pass.json.gz
+```
+
+Regenerate the animation with `python -m docs.showcase` in the project
+environment with Lato Black and DejaVu Sans Mono installed.
+
+</details>
+
+## Powered results
 
 | Powered pilot | Passed | What to expect |
 |---|---:|---|
@@ -59,7 +80,7 @@ measured peak was 6.775 kW. The original stock build is still available.
 See the [driving guide](powerdrive/README.md), [all 81 results](powerdrive/MATRIX.md)
 and [what happens on a long approach](powerdrive/DRIVING.md).
 
-### Stock pilot
+## Stock pilot
 
 For the original 90 W configuration, run
 
@@ -91,7 +112,16 @@ movement key to drive again. A manual pause requires Space.
 ./drive-spider --scene obstacle
 ```
 
-## Can it actually walk?
+<details>
+<summary><b>Watch the original 90 W walking controller</b></summary>
+
+![Pentabot walking in MuJoCo](docs/pentabot.gif)
+
+The [walking animation](docs/banner.py) follows a recorded keyboard drive.
+
+</details>
+
+### Can it actually walk?
 
 **800 of 800** held-out walks passed at 0.30 m/s across eight bearings.
 In the same development trials, the original controller reached 0.098 m/s
