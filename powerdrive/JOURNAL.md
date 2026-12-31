@@ -670,3 +670,22 @@ python -m powerdrive.learn brisk powerdrive/recipes/brisk.json --workers 2 --gen
 python -m powerdrive.learn pace powerdrive/recipes/pace.json --workers 2 --generations 87
 python -m powerdrive.learn onbeat powerdrive/recipes/onbeat.json --workers 3 --generations 66
 ```
+
+## Narrow the speed interval
+
+Sprinter passed 4/16 returns to a jog after a running jump and 3/16
+analog commands in 510 worker seconds. It missed the metre-per-second
+requests, averaging just 0.675 and 0.600 m/s upright and inverted.
+Test separate settings as speed increases, retaining the sprint
+settings above the new range. Match the push to early presses using
+a blend over time after the initial jump. For training only, draw half
+of each wall batch from the short-delay portion of the training inputs.
+This gives body strikes on earlier pushes more influence. The driver
+must always supply the second edge before any push setting is applied.
+
+```sh
+python -m powerdrive.learn ascent powerdrive/recipes/ascent.json --workers 3 --generations 68
+python -m powerdrive.combine prance rhythm jog=march/g0040
+python -m powerdrive.evaluate prance --cases run_landing --workers 2
+python -m powerdrive.screen prance sprinter --metric recovery --cases run_landing --count 300 --workers 2 --start 68200
+```

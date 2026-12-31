@@ -262,6 +262,16 @@ def optimize(args):
 
         def evaluate(xs, n):
             trials = [(keys[i % len(keys)], int(rng.integers(100000))) for i in range(n)]
+            if recipe.get("short_push"):
+                from .scenarios import schedule, seed_for
+                from .model import robot
+
+                spec = robot(p)
+                for idx in range(0, n, 2):
+                    key, i = trials[idx]
+                    while schedule(spec, key, seed_for("train", key, i))[2][2][1] > 9:
+                        i = int(rng.integers(100000))
+                    trials[idx] = (key, i)
             scores = np.array(
                 pool.map(
                     sample,

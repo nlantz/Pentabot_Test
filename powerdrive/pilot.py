@@ -133,6 +133,19 @@ class Powered(Puppet):
                 and age < self.config["flight_s"]
             ):
                 self.pushed = cmd.t
+                if "apex_s" in self.j:
+                    # Use a different push when still on the rising side
+                    # of the arc. Blend only after the driver's second edge.
+                    j = self.j
+                    a = np.clip((j["apex_s"] - age) / 0.065, 0.0, 1.0)
+                    self.j = {
+                        **j,
+                        **{
+                            k[5:]: j[k[5:]] * (1 - a) + a * v
+                            for k, v in j.items()
+                            if k.startswith("rise_") and k != "apex_s"
+                        },
+                    }
                 self.history.append(dict(t=cmd.t, skill="wall", status="accepted"))
             else:
                 self.reason = "requires a fresh directed jump in flight"
