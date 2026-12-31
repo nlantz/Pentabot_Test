@@ -11,7 +11,7 @@ from .model import game, profile
 from .scenarios import SPEED
 
 
-DEFAULT = "veer2"
+DEFAULT = "under15"
 
 
 class PoweredWindow(SpiderWindow):

@@ -1130,3 +1130,20 @@ python -m powerdrive.evaluate under under15 --split train --cases inverted_wall 
 python -m powerdrive.evaluate under --cases inverted_wall inverted_session inverted_no_second --workers 4
 python -m powerdrive.evaluate under15 --high --workers 7
 ```
+
+## Selection before opening the final population
+
+Free used 10,491 worker seconds and under15 used 9,134 in complete
+validation. The latter matched veer2 on every pass count, with zero
+safety or dispatch violations across 1,296 trials. Select under15 for
+the small inverted improvement on both longer comparisons, retaining
+the upright stroke. Its larger screen had one additional body strike
+in 1,400 trials. This is a tradeoff and the estimated gain is uncertain.
+Rebuilding the candidate from the training outputs, including refitting
+the five networks, produced the same profile hash
+`db8773f4860f5c77a980bc1bba8030e34f95d89d2b4e1d3edacef67a6b0b7ac4`.
+Lock every source and profile before the final trials. No more selection
+or tuning on this population. Also check two continuous keyboard drives
+and 96 additional straight drives from the centre with fixed key duration
+and two presses, without feedback to the input generator. These additional
+drives do not affect the benchmark.
