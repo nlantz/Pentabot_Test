@@ -163,7 +163,9 @@ class Powered(Puppet):
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
         if "wind" in j or "burst" in j:
             tick = round((self.time - self.jumped) / 0.02)
-            if tick == 1 and "follow" in j and self.active == "launch":
+            if tick == 2 and "brake" in j and self.active == "launch":
+                self.power(j["brake"], j["brake_kp"], j["brake_kd"])
+            elif tick == 1 and "follow" in j and self.active == "launch":
                 self.power(j["follow"], j["follow_kp"], j["follow_kd"])
             elif tick < j["prep"] and "soft" in j:
                 self.power(j["soft"])

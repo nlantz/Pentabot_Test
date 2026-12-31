@@ -363,3 +363,35 @@ landing recoveries even though the small internal check had 35/36
 combined. All 150 inverted directional jumps passed in the same larger
 comparison. Rebound starts from lower voltage and samples more landing
 drives to reduce the cost of an unreliable handoff.
+
+## Unloading torque
+
+Roll stopped at generation 52 (2,333 s). Even with continuous
+trajectories it tracked for only 34 ms on its last batch. The two
+release searches stopped at generations 45 and 57 (2,897 and 2,927 s).
+A full landing screen showed little transfer. Upright generation 25
+passed 108/120 wall, 106/120 wall drive, 112/120 walking and 109/120 arc
+jumps. Inverted generations 10 and 20 passed 146/200 wall attempts.
+Sweep stopped at generation 21 (1,439 s) with 34/60 clean running
+takeoffs at the last comparison.
+
+On inverted training start 70500 the last foot was 10 micrometres
+clear at 56 ms but contacted the ground again at 57 ms, followed by
+a long flight. On upright start 70604 a similar contact came at 45 ms.
+Keep scoring the first flight only. Test separately commanded damping
+on the third control tick. On the same 100 starts, the 8x setting at
+kp 35 and kd 2.1 improved first departures from 94 to 98 upright, 42
+to 64 running, but regressed inverted from 78 to 2. This screen took
+about 250 s with four workers. Use that setting in damped for upright
+motion only. Try a stronger first extension while inverted to get a
+cleaner release before the third control tick.
+
+```sh
+python -m powerdrive.braking --count 100 --workers 4
+python -m powerdrive.presets
+python -m powerdrive.evaluate balanced --workers 3
+python -m powerdrive.evaluate damped --workers 2 --cases running wall wall_drive walking_jump arc_jump run_landing no_second
+python -m powerdrive.learn highjump powerdrive/recipes/inverse_height.json --workers 2 --generations 85
+python -m powerdrive.learn shove powerdrive/recipes/shove.json --workers 2 --generations 75
+python -m powerdrive.learn pounce powerdrive/recipes/pounce.json --workers 2 --generations 66
+```
