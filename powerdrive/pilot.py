@@ -10,6 +10,12 @@ class Powered(Puppet):
     def __init__(self, w, p):
         super().__init__(w, settings("drive10"))
         self.p = p
+        for k, amount in p.get("stance", {}).items():
+            self.gait.params[k] += amount
+        if "stride_stance" in p:
+            gait = self.gait.params["walk_params"]
+            for k, amount in p["stride_stance"].items():
+                gait[k] = gait.get(k, 0.0) + amount
         self.config = dict(self.config, slew=0.12)
         self.bus_cfg = w.bus.cfg
         self.maneuver = False
@@ -191,7 +197,9 @@ class Powered(Puppet):
             elif self.active == "wall" and "kick" in j:
                 self.power(j["kick"], j.get("push_kp", j["stiff"]), j.get("push_kd", 0.65))
             elif self.active == "flight" and "return" in j:
-                if (
+                if "cushion" in j and self.pushed >= self.jumped:
+                    self.power(j["damping_speed"], j["damping_kp"], j["damping_kd"])
+                elif (
                     "settle" in j
                     and self.pushed < self.jumped
                     and self.time - self.jumped >= j["settle"]

@@ -6,6 +6,13 @@ import numpy as np
 def extension(d, j):
     push = d.active == "wall"
     if not push and d.pushed >= d.jumped:
+        if "cushion" in j:
+            imu = d.samples["imu"]["value"]
+            xy = d.gait.radial * j["base"] + j["shift"] * d.bearing
+            tilt = xy @ imu[:2]
+            rotational = xy[:, 1] * imu[3] - xy[:, 0] * imu[4]
+            depth = j["cushion"] + np.clip(j["pitch"] * tilt + j["rate"] * rotational, -0.065, 0.065)
+            return d.pose(xy, depth)
         return d.pose(d.gait.radial * j["rest"], j["catch"])
     # Keep at least one foot facing the stick as the body rotates.
     # The driver owns the second edge, with or without sensed contact.

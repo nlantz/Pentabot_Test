@@ -625,3 +625,48 @@ python -m powerdrive.wallstudy glider --count 1000 --workers 3
 python -m powerdrive.evaluate glider --cases wall wall_drive walking_jump arc_jump inverted_wall inverted inverted_arc inverted_turn inverted_stop inverted_reverse inverted_landing inverted_directional inverted_no_second turn_jump no_second early late session inverted_session --workers 4
 python -m powerdrive.learn pressure powerdrive/recipes/pressure.json --workers 3 --generations 80
 ```
+
+## A new running stroke
+
+Glider took 3,202 worker seconds. Validation upright continuous sessions
+reached 16/16, inverted 12/16. Inverted segments all passed. Four
+sessions still missed a jump. On shared training inputs, inverted
+arc went from 274/300 to 300/300 and straight from 292/300 to 299/300.
+Wall and wall drive scored 16/16 each in validation, yet in 1,000 training
+starts glider still had only 866 and 921 upright and inverted wall
+proxy successes. The higher upright launch reduced late misses but
+caused 41 body strikes, mostly after early pushes. A deeper post-push
+stance plateaued at 236 and 238 of 270 training wall and wall-drive
+attempts. Pad stopped after generation 39 (2,273 s).
+
+Narrowing the upright stance by 22 mm and raising it by 13 mm reduced
+brief launches from 11 to 2 out of 180 training starts. Live validation
+of compact took 1,824 worker seconds. Landing drive dropped to 5/16,
+arc to 8/16, one walk to 14/16 and high standing to 0/16. Reject this
+option. Compact_walk also regressed arc jumping in screening.
+
+Pressure completed 80 generations in 2,734 s. On 240 common training
+starts generation 45 improved running recovery from 170 to 191, but
+scored just 5/240 on continuing into a jog. Compare whole stride periods
+of 10, 11, 12 and 14 control ticks. In 120 combined starts a 10-tick gait
+with phase offset 1/30 met the approach and first flight goals 96 times.
+With those settings live running jumps improved from 9/16 (tempo)
+to 13/16 (rhythm) at 1.978 m/s on approach, but still no sustained
+sprints, obstacle or driving landings. The tests took 923 and 781 worker
+seconds. Search near those phases and resume work on the five-leg
+walking gait at 0.6, 0.8 and 1 m/s. The powered experiment does not
+grant extra credit for a full-speed launch if the return to walking fails.
+
+```sh
+python -m powerdrive.learn pad powerdrive/recipes/pad.json --workers 3 --generations 61
+python -m powerdrive.stance stridejump --count 180 --workers 3
+python -m powerdrive.clocked stridejump pressure/g0045 --count 120 --workers 3
+python -m powerdrive.combine tempo glider running=pressure/g0045 inverted_mobile=stridejump
+python -m powerdrive.presets
+python -m powerdrive.evaluate tempo rhythm --workers 3 --cases running run_landing sprint run inverted_sprint obstacle_running inverted_wall inverted_no_second
+python -m powerdrive.learn march powerdrive/recipes/march.json --workers 3 --generations 106
+python -m powerdrive.combine sprinter rhythm jog=march/g0020
+python -m powerdrive.learn brisk powerdrive/recipes/brisk.json --workers 2 --generations 81
+python -m powerdrive.learn pace powerdrive/recipes/pace.json --workers 2 --generations 87
+python -m powerdrive.learn onbeat powerdrive/recipes/onbeat.json --workers 3 --generations 66
+```

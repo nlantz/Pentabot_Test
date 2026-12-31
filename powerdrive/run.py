@@ -15,6 +15,8 @@ def stride(d, p):
 
         return Puppet.apply(d, {})
     if not getattr(d, "racing", False):
+        if "start_phase" in p:
+            g.phase = (g.phase + p["start_phase"]) % 1.0
         d.racing = True
         d.prev_run = None
         d.rate = 0.0
@@ -35,7 +37,11 @@ def stride(d, p):
         from .rolling import roll
 
         return roll(d, p, v, omega, 1 if imu[2] < 0 else -1)
-    if "orbit" in p:
+    if "march" in p:
+        from .march import paths
+
+        xy, z = paths(d, p, v, omega)
+    elif "orbit" in p:
         from .orbit import paths
 
         xy, z = paths(g, p, v, omega)
@@ -62,6 +68,7 @@ def measure(p, key, i, pace=None, approach=False):
         scale = {
             "jog": 0.3,
             "pace": 0.5,
+            "brisk": 0.4,
             "varied": np.random.default_rng(i + 173355).uniform(0.27, 0.53),
         }[pace]
     for name, c, s in episode(p, key, i, scale):

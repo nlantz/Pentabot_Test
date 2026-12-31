@@ -1,0 +1,29 @@
+"""Stagger a full stance stroke on each leg, using the successful slow walk as a prior."""
+
+import numpy as np
+
+
+def paths(d, p, v, omega):
+    g = d.gait
+    phase = (g.phase + np.arange(5) * 0.4) % 1.0
+    duty = p["duty"]
+    swing = np.clip((phase - duty) / (1.0 - duty), 0.0, 1.0)
+    swing += p["blend"] * swing * (1.0 - swing) * (2 * swing - 1.0)
+    along = (0.5 * duty - phase + swing) / p["freq"]
+    u = v / np.linalg.norm(v)
+    fore = g.radial @ u
+    side = g.tangent @ u
+    angle = -p["splay"] * fore * side
+    normal = g.radial * np.cos(angle[:, None]) + g.tangent * np.sin(angle[:, None])
+    center = g.mount * g.radial + (p["radius"] - g.mount) * normal
+    speed = v * p["gain"] + omega * center[:, ::-1] * [-1.0, 1.0]
+    dist = speed * along[:, None]
+    xy = center + dist - p["radial"] * (dist * normal).sum(axis=1)[:, None] * normal
+    width = 1.0 - duty + 2 * p["margin"]
+    x = (phase - duty + p["margin"] + p["lead"]) % 1.0
+    lift = np.sin(np.pi * np.minimum(1.0, x / width)) ** p["curve"]
+    z = p["height"] - p["lift"] * lift + p["front"] * fore
+    a = 2 * np.pi * phase
+    z += p["bend"] * np.cos(a) + p["bend2"] * np.sin(a)
+    z += p["see"] * np.cos(a) * fore
+    return xy, z

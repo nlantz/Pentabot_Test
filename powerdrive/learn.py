@@ -196,7 +196,7 @@ def sample(args):
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
-            pace = metrics[0] if metrics and metrics[0] in ("jog", "pace", "varied") else None
+            pace = metrics[0] if metrics and metrics[0] in ("jog", "pace", "varied", "brisk") else None
             return measure(p, key, i, pace, bool(metrics and metrics[0] == "approach"))
         row = screen(p, key, i)
         if metrics and metrics[0] == "walltime" and "wall" in key:

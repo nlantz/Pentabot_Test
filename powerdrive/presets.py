@@ -19,3 +19,9 @@ if __name__ == "__main__":
     for slot in ("mobile", "running"):
         p[slot].update(brake=8.0, brake_kp=35.0, brake_kd=2.1)
     save("damped", p)
+    p = profile("glider")
+    save("compact", dict(p, stance=dict(radius=-0.022, height=0.013)))
+    save("compact_walk", dict(p, stride_stance=dict(radius=-0.022, height=0.013)))
+    p = profile("tempo")
+    p["race"].update(freq=5.0, start_phase=2.0 / 60.0)
+    save("rhythm", p)

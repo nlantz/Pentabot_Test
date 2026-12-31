@@ -1,0 +1,7 @@
+{
+  "parent": "glider",
+  "parts": {
+    "running": "pressure/g0045",
+    "inverted_mobile": "stridejump"
+  }
+}

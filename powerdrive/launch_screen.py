@@ -69,8 +69,6 @@ def measure(p, key, i, observe=None, approach=False, strike=False):
     if strike:
         # Through the first 25 ms the goal is one continuous load from
         # first contact until launch. Early gaps cannot count as flight.
-        load = floor[t : t + 40]
-        start = first(load, 40)
         pressure = np.minimum(1.0, r[t : t + 40, 19:24].sum(axis=1) / 18.0)
         score += 0.2 * pressure.sum() - 2.5 * (k - t < 25)
         score -= 2 * max(0.0, 0.12 - travel) + 0.015 * max(0.0, energy - 80.0)
