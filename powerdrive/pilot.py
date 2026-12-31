@@ -218,6 +218,10 @@ class Powered(Puppet):
             return self.path * self.scale
         if self.maneuver and self.active == "launch" and "burst" in self.j:
             k = round((self.time - self.jumped) / 0.02) - self.j["prep"]
+            if k == 0 and "contact_ms" in self.j:
+                from .pulse import pressure
+
+                return pressure(self, action) * self.scale
             if k == 0 or ("coast" in self.j and k in (1, 2)):
                 # A linear change in reference velocity. Integral and
                 # configured peak slew remain bounded at every substep.

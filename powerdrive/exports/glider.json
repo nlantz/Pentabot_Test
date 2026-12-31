@@ -1,0 +1,9 @@
+{
+  "parent": "stridejump",
+  "parts": {
+    "incline": "incline/g0035",
+    "turning": "stepjump/g0015",
+    "mobile": "airtime/g0010",
+    "inverted_mobile": "lateinverse/g0005"
+  }
+}

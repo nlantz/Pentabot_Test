@@ -599,3 +599,29 @@ python -m powerdrive.learn lateinverse powerdrive/recipes/lateinverse.json --wor
 python -m powerdrive.learn incline powerdrive/recipes/incline.json --workers 3 --generations 66
 python -m powerdrive.learn couple powerdrive/recipes/couple.json --workers 3 --generations 86
 ```
+
+## Timing, tilt and approach stability
+
+Wave stopped at generation 93 (4,383 s), reaching only 287 ms of
+continuous tracking at generation 90. Couple stopped at generation
+38 (2,086 s). Its best approach and launch fraction remained 41/60,
+tied with its first checkpoint. Branch to a first-tick waypoint
+controller. Blend the measured joint angles and joint speeds with a
+short downward stroke biased towards the lowest legs, respecting the
+same one-millisecond velocity bounds throughout. Check the resulting
+impulse and the first true departure.
+
+Incline stopped at generation 36 (2,108 s) after repeatedly scoring
+48/48 on the short mixed inverted walk test with less than 0.07 rad/s
+yaw error on generation 35. Verify that transfer on continuous sessions.
+Airtime stopped after generation 36 (2,980 s), with its best joint
+approach and landing score at generation 10 (66/68). Latepush and
+lateinverse plateaued at generations 25 and 19 (3,091 and 2,013 s).
+Compare all on larger randomized inputs.
+
+```sh
+python -m powerdrive.combine glider stridejump incline=incline/g0035 turning=stepjump/g0015 mobile=airtime/g0010 inverted_mobile=lateinverse/g0005
+python -m powerdrive.wallstudy glider --count 1000 --workers 3
+python -m powerdrive.evaluate glider --cases wall wall_drive walking_jump arc_jump inverted_wall inverted inverted_arc inverted_turn inverted_stop inverted_reverse inverted_landing inverted_directional inverted_no_second turn_jump no_second early late session inverted_session --workers 4
+python -m powerdrive.learn pressure powerdrive/recipes/pressure.json --workers 3 --generations 80
+```

@@ -189,10 +189,10 @@ def sample(args):
             from .clearance import measure
 
             return measure(p, key, i)
-        if metrics and metrics[0] in ("takeoff", "couple"):
+        if metrics and metrics[0] in ("takeoff", "couple", "press"):
             from .launch_screen import measure
 
-            return measure(p, key, i, approach=metrics[0] == "couple")
+            return measure(p, key, i, approach=metrics[0] == "couple", strike=metrics[0] == "press")
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
