@@ -1,0 +1,10 @@
+{
+  "parent": "prance",
+  "parts": {
+    "jog": "march/g0105",
+    "brisk": "brisk/g0050:jog",
+    "running": "handoff/g0010",
+    "race": "onbeat/g0030",
+    "mobile": "ascent/g0020"
+  }
+}

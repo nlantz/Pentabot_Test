@@ -119,7 +119,9 @@ class Powered(Puppet):
         old = self.active
         age = cmd.t - self.jumped
         front_only = self.support and not np.any(contact & (self.front < 0.32))
-        if age >= 0.04 - 1e-8 and (not self.support or (age >= self.j["release"] and front_only)):
+        if age >= 0.04 + 0.02 * self.j.get("hold_steps", 0) - 1e-8 and (
+            not self.support or (age >= self.j["release"] and front_only)
+        ):
             self.airborne = True
         if self.airborne and self.support:
             self.touched = True
@@ -159,6 +161,10 @@ class Powered(Puppet):
                 del self.gait.last_high
             self.gait.bias = 0.0
             self.gait.phase = 0.0
+            if "handover" in self.j:
+                self.racing = False
+                self.gait.velocity[:2] = self.j["handover"] * np.asarray(self.input.move)
+                self.gait.phase = self.j["phase"] % 1.0
             self.active = "drive"
             self.history.append(dict(t=cmd.t, skill=old, status="returned", elapsed=age))
         elif self.airborne and cmd.t - self.pushed < self.config["push_s"] - 1e-8:
@@ -188,6 +194,10 @@ class Powered(Puppet):
                 ):
                     return stride(self, self.p["high_race"])
                 if "jog" in self.p and np.linalg.norm(self.input.move) <= self.p.get("jog_limit", 1.1):
+                    if "brisk" in self.p:
+                        from .march import blend
+
+                        return stride(self, blend(self.p, np.linalg.norm(self.input.move)))
                     return stride(self, self.p["jog"])
                 return stride(self, self.p["race"])
             self.racing = False
@@ -201,7 +211,11 @@ class Powered(Puppet):
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
         if "wind" in j or "burst" in j:
             tick = round((self.time - self.jumped) / 0.02)
-            if tick == 2 and "brake" in j and self.active == "launch":
+            load_ticks = j.get("hold_steps", 0)
+            tick -= load_ticks
+            if tick < 0:
+                self.power(1.0)
+            elif tick == 2 and "brake" in j and self.active == "launch":
                 self.power(j["brake"], j["brake_kp"], j["brake_kd"])
             elif tick == 1 and "follow" in j and self.active == "launch":
                 self.power(j["follow"], j["follow_kp"], j["follow_kd"])
@@ -238,7 +252,7 @@ class Powered(Puppet):
         if self.path is not None:
             return self.path * self.scale
         if self.maneuver and self.active == "launch" and "burst" in self.j:
-            k = round((self.time - self.jumped) / 0.02) - self.j["prep"]
+            k = round((self.time - self.jumped) / 0.02) - self.j["prep"] - self.j.get("hold_steps", 0)
             if k == 0 and "contact_ms" in self.j:
                 from .pulse import pressure
 
@@ -270,6 +284,9 @@ class Powered(Puppet):
 
             return extension(self, j)
         if self.active == "launch" and "burst" in j:
+            tick -= j.get("hold_steps", 0)
+            if tick < 0:
+                return self.base
             if tick < j["prep"]:
                 base = self.pose(j["span"] * radial + v * amount * j.get("preload", 0), j["crouch"])
                 self.load = self.base + (base - self.base) * min(1, (tick + 1) / j["prep"])
@@ -350,4 +367,17 @@ class Powered(Puppet):
             return tuck(self, j)
         if self.active == "flight" and self.time - self.jumped < j.get("tuck_time", 0):
             return self.pose(xy, j["tuck_depth"] - f * j["lift"])
+        if "handover" in j and self.active == "flight" and self.pushed < self.jumped:
+            imu = np.asarray(self.samples["imu"]["value"])
+            age = self.time - self.jumped
+            fade = np.clip((age - j["absorb"]) / 0.085, 0.0, 1.0)
+            xy += fade * j["lead_foot"] * self.bearing
+            z = j["catch"] - f * j["lift"] + j["shin"] * fade
+            z += np.clip(
+                j["roll"] * (xy @ imu[:2])
+                + j["balance_rate"] * (xy[:, 1] * imu[3] - xy[:, 0] * imu[4]),
+                -0.065,
+                0.065,
+            )
+            return self.pose(xy, z)
         return self.pose(xy, j["catch"] - f * (j.get("high", j["lift"]) if push else j["lift"]))

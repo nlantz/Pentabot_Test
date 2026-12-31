@@ -27,3 +27,13 @@ def paths(d, p, v, omega):
     z += p["bend"] * np.cos(a) + p["bend2"] * np.sin(a)
     z += p["see"] * np.cos(a) * fore
     return xy, z
+
+
+def blend(p, speed):
+    # Mix the two five-leg gaits continuously across stick magnitudes.
+    a = np.clip((speed - 0.60) / 0.20, 0.0, 1.0)
+    if a <= 1.0e-8:
+        return p["jog"]
+    if a >= 1.0 - 1.0e-8:
+        return p["brisk"]
+    return {k: v + a * (p["brisk"][k] - v) for k, v in p["jog"].items()}

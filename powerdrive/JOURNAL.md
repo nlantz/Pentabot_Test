@@ -689,3 +689,32 @@ python -m powerdrive.combine prance rhythm jog=march/g0040
 python -m powerdrive.evaluate prance --cases run_landing --workers 2
 python -m powerdrive.screen prance sprinter --metric recovery --cases run_landing --count 300 --workers 2 --start 68200
 ```
+
+## Running landings and early wall pushes
+
+The larger recovery screen gave 78/300 for prance vs 80 for sprinter in
+111 and 112 s. March finished 106 generations in 3,255 s. At generation
+105, 35/36 training jogs tracked 0.6 m/s, with 0.843 s average continuous
+tracking. Brisk at generation 50 managed 26/36 at 0.8 m/s. Pace, starting
+from the slower jog, still gave 0/36 at 1 m/s after 53 generations
+(2,621 s). Restart from brisk. Blend the two walking parameter sets
+between 0.6 and 0.8 m/s. Handoff varies the touchdown position with
+trunk tilt and turns the driver's current command into an initial
+stride at landing. It cannot steer after input release.
+
+Onbeat reached 81.25% in the approach and takeoff screen, plateauing at
+generation 40 (2,617 s). Ascent peaked at 60/64 on generation 20 and was
+stopped after generation 31 (2,515 s). Compare both against an independent
+set of training inputs. Start a full validation of the combined controller.
+Check whether delaying stationary extension by 20–60 ms avoids an early
+1 ms flight observed on both inverted jumps. Count latency from the press.
+
+```sh
+python -m powerdrive.learn handoff powerdrive/recipes/handoff.json --workers 3 --generations 76
+python -m powerdrive.combine cadence prance jog=march/g0105 brisk=brisk/g0050:jog running=handoff/g0010 race=onbeat/g0030 mobile=ascent/g0020
+python -m powerdrive.learn pace2 powerdrive/recipes/pace2.json --workers 2 --generations 87
+python -m powerdrive.evaluate cadence --high --workers 4
+python -m powerdrive.screen rhythm onbeat/g0005 onbeat/g0010 onbeat/g0020 onbeat/g0030 onbeat/g0040 cadence --cases running run_landing --metric recovery --count 210 --workers 3 --start 82300
+python -m powerdrive.screen glider ascent/g0000 ascent/g0015 ascent/g0020 ascent/g0030 --cases wall wall_drive --count 250 --workers 3 --start 22800
+python -m powerdrive.hold cadence --count 240 --workers 2
+```
