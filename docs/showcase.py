@@ -4,13 +4,17 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from mobility.evidence import read
-from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, font, trajectory
+from . import wall_recovery
+from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, font, orientation, trajectory
 
 WIDTH, HEIGHT = 420, 530
 RULE = "#284552"
 GRID = "#14303e"
 FLOOR = 418
 REPLAYS = Path("powerdrive/replays")
+TICK_MS = 20
+JUMP_SLOWDOWN = 3
+SPRINT_LOOPS = 4
 
 
 def point(x, y):
@@ -107,34 +111,39 @@ def jump_view(pen, pose, origin):
     spider(pen, pose, project, np.array([-0.6, 0.8]), 0.77, 208)
 
 
-def wall_view(pen, pose, origin, contact):
+def wall_view(pen, pose, origin, skill, age, result):
     side = int(np.argmax(abs(origin)))
     axis = np.eye(2)[side] * np.sign(origin[side])
     wall = WIDTH - 34
+    scale = 224
     for j in range(1, 5):
-        line(pen, 24, FLOOR - j * 58, wall, FLOOR - j * 58, GRID)
+        y = FLOOR - j * scale / 4
+        line(pen, 24, y, wall, y, "#38615e" if j == 2 else GRID)
+    label(pen, 24, FLOOR - scale / 2 - 22, "0.50 m", 16, MINT)
     for y in range(178, FLOOR, 12):
         line(pen, wall, y, wall + 11, y - 9, RULE)
-    pen.line([point(wall, 166), point(wall, FLOOR)], PEACH if contact else BLUE, 3 * S)
+    pen.line([point(wall, 166), point(wall, FLOOR)], PEACH if skill == "wall" else BLUE, 3 * S)
 
     def project(p):
-        return point(wall + 311 * (p[:2] @ axis - 2.44), FLOOR - 311 * p[2])
+        return point(wall + scale * (p[:2] @ axis - 2.44), FLOOR - scale * p[2])
 
-    spider(pen, pose, project, np.array([-axis[1], axis[0]]), 0.96, 311)
+    spider(pen, pose, project, np.array([-axis[1], axis[0]]), 0.83, scale)
+    orientation(pen, pose, project, age, result, skill, 45, 168)
 
 
-def frame(trials, t):
+def frame(trials, t, result):
     im = Image.new("RGB", point(WIDTH * 3, HEIGHT), BACK)
     pen = ImageDraw.Draw(im)
     label(pen, 29, 22, "PENTABOT", 42, WHITE, "title")
     label(
-        pen, WIDTH * 3 - 30, 33, "MUJOCO    /    1 kHz PHYSICS    /    ⅓ SPEED", 17, MUTED, anchor="rt"
+        pen, WIDTH * 3 - 30, 33, "MUJOCO    /    1 kHz PHYSICS", 17, MUTED, anchor="rt"
     )
     line(pen, 0, 84, WIDTH * 3, 84)
     for i, (frames, edges, metric, axis) in enumerate(trials):
         panel = Image.new("RGB", point(WIDTH, HEIGHT), BACK)
         draw = ImageDraw.Draw(panel)
-        pose = frames[t][0]
+        index = t % len(frames) if i == 0 else t // JUMP_SLOWDOWN
+        pose = frames[index][0]
         origin = frames[0][0][0, :2]
         if i == 0:
             sprint_view(draw, pose, origin, axis)
@@ -142,15 +151,16 @@ def frame(trials, t):
             if i == 1:
                 jump_view(draw, pose, origin)
             else:
-                wall_view(draw, pose, origin, frames[t][2] == "wall")
+                wall_view(draw, pose, origin, frames[index][2], index - edges[0], result)
             line(draw, 24, FLOOR, WIDTH - 24, FLOOR, MUTED)
         title = ("Sprint", "High jump", "Wall jump")[i]
         accent = (PEACH, MINT, BLUE)[i]
         label(draw, 28, 113, f"0{i+1}", 19, accent)
         label(draw, 70, 104, title, 34, WHITE, "title")
+        label(draw, WIDTH - 28, 114, "1×" if i == 0 else "⅓×", 20, accent, anchor="rt")
         line(draw, 26, 450, WIDTH - 26, 450)
         for j, edge in enumerate(edges):
-            active = t >= edge and (i == 0 or t - edge < 5)
+            active = index >= edge and (i == 0 or index - edge < 5)
             x = 28 + j * 44
             draw.rounded_rectangle(
                 (point(x, 473), point(x + 35, 508)),
@@ -173,23 +183,35 @@ def build():
     path = REPLAYS / "sprint-fail.json.gz"
     sprint, _, s = trajectory(path, passed=False)
     jump, j, h = trajectory(REPLAYS / "high-standing-pass.json.gz")
-    wall, w, r = trajectory(REPLAYS / "wall-pass.json.gz")
-    start = next(i for i, f in enumerate(read(path)["frames"]) if any(f["cmd"]["move"]))
-    axis = sprint[-1][0][0, :2] - sprint[start][0][0, :2]
+    wall, w, r = wall_recovery.trajectory()
+    commands = [f["cmd"] for f in read(path)["frames"]]
+    np.testing.assert_allclose(np.diff([c["t"] for c in commands]), TICK_MS / 1000)
+    start = next(i for i, cmd in enumerate(commands) if any(cmd["move"]))
+    # Align both jump presses and the start of the first sprint.
+    lead = w[0]
+    assert start >= lead and j[0] >= lead
+    sprint = sprint[start - lead :]
+    jump = jump[j[0] - lead :]
+    duration = len(sprint) * SPRINT_LOOPS
+    assert duration <= min(len(jump), len(wall)) * JUMP_SLOWDOWN
+    axis = sprint[-1][0][0, :2] - sprint[lead][0][0, :2]
     axis /= np.linalg.norm(axis)
     trials = [
-        (sprint, [start], f'{s["segments"][0]["forward"]:.2f} m/s mean', axis),
-        (jump, j, f'{h["launch"]["clearance"]:.3f} m clear', None),
-        (wall, w, f'{r["wall"]["impulse"]:.2f} N·s impulse', None),
+        (sprint, [lead], f'{s["segments"][0]["forward"]:.2f} m/s mean', axis),
+        (jump, [lead], f'{h["launch"]["clearance"]:.3f} m clear', None),
+        (wall, w, f'{r["launch"]["clearance"]:.3f} m clear', None),
     ]
-    # Skip the initial settling period and retain the entire sprint.
-    # All panels advance by exactly one recorded control tick per frame.
-    images = [frame(trials, t) for t in range(start - 6, len(sprint))]
+    # A shared palette keeps the slow panels pixel-identical between their ticks.
+    palette = frame(trials, 0, r).quantize()
+    images = [
+        frame(trials, t, r).quantize(palette=palette, dither=Image.Dither.NONE)
+        for t in range(duration)
+    ]
     images[0].save(
         Path(__file__).with_name("showcase.gif"),
         save_all=True,
         append_images=images[1:],
-        duration=60,
+        duration=TICK_MS,
         loop=0,
     )
 

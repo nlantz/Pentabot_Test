@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from mobility.evidence import read
 from powerdrive import evaluate
 from powerdrive.freeze import check
+from . import wall_recovery
 
 S = 2
 MINT, BLUE, PEACH = "#65f3ce", "#7bcdff", "#ff9469"
@@ -56,6 +57,42 @@ def font(px, face):
     return ImageFont.truetype(f"/usr/share/fonts/truetype/{path}.ttf", px * S)
 
 
+def orientation(pen, pose, project, age, result, skill, x, y):
+    """The gold dot follows the chassis +Z direction through the roll."""
+    gold = "#ffcf66"
+    centre = np.array(project(pose[0]))
+    top = np.array(project(pose[-1]))
+    direction = (top - centre) / np.linalg.norm(top - centre)
+
+    def dot(c, radius, color):
+        a, b = c
+        r = radius * S
+        pen.ellipse((a - r, b - r, a + r, b + r), fill=color)
+
+    dot(top, 6, BACK)
+    dot(top, 4, gold)
+    origin = np.array([x, y]) * S
+    dot(origin, 15, "#315264")
+    dot(origin, 13, BACK)
+    end = origin + direction * 10 * S
+    pen.line([tuple(origin), tuple(end)], gold, 3 * S)
+    dot(end, 3, gold)
+    launch = result["launch"]
+    touchdown = launch["takeoff_s"] + launch["air_s"]
+    elapsed = (age + 1) * 0.02
+    if elapsed >= touchdown + launch["recovery_s"] and pose[-1, 2] < pose[0, 2]:
+        status = "STABLE UPSIDE DOWN"
+    elif elapsed >= touchdown:
+        status = "LANDING"
+    elif skill == "wall":
+        status = "WALL PUSH"
+    elif pose[-1, 2] - pose[0, 2] < 0.04:
+        status = "FLIPPING"
+    else:
+        status = "UPRIGHT"
+    pen.text(((x + 24) * S, y * S), status, font=font(16, "mono"), fill=gold, anchor="lm")
+
+
 def draw(a, b, t):
     size = (1100, 480)
     im = Image.new("RGB", tuple(x * S for x in size), BACK)
@@ -79,7 +116,7 @@ def draw(a, b, t):
     label(36, 27, "HIGH   /   J", 16, MINT)
     label(35, 59, "Standing jump", 31, WHITE, "title")
     label(555, 27, "WALK   /   J + J", 16, BLUE)
-    label(554, 59, "Wall push", 31, WHITE, "title")
+    label(554, 59, "Wall jump", 31, WHITE, "title")
     label(914, 28, f"{t*20:+5d} ms", 17)
     line(510, 24, 510, 456, "#1c3c4c")
     line(38, 164, 480, 164, "#234750")
@@ -88,6 +125,8 @@ def draw(a, b, t):
         line(38, 164 + 55 * k, 480, 164 + 55 * k, "#143442" if k else "#38615e")
     line(38, 384, 480, 384, "#6898aa")
     line(555, 384, 1030, 384, "#6898aa")
+    line(555, 264, 1030, 264, "#38615e")
+    label(555, 240, "0.50 m", 14, MINT)
     for z in range(128, 384, 16):
         line(1031, z, 1045, z - 10, "#264254")
     line(1030, 118, 1030, 384, BLUE)
@@ -99,7 +138,7 @@ def draw(a, b, t):
             axis = np.argmax(abs(origin))
             u = np.eye(2)[axis] * np.sign(origin[axis])
         v = np.array([-u[1], u[0]])
-        scale = 335 if wall else 220
+        scale = 240 if wall else 220
 
         def project(p):
             x = (1030 + scale * (p[:2] @ u - 2.44)) if wall else (258 + scale * ((p[:2] - origin) @ u))
@@ -123,6 +162,8 @@ def draw(a, b, t):
                 p = project(pos[0])
                 for width, c in [(38, BACK), (33, WHITE), (22, "#19445b"), (10, MINT)]:
                     bar(p, p, width, c)
+        if wall:
+            orientation(pen, pos, project, t, r, skill, 578, 138)
         x = 555 if wall else 38
         for j, e in enumerate(edges):
             now = t - (e - edges[0])
@@ -142,8 +183,8 @@ def draw(a, b, t):
 
 def build(folder, out):
     left = trajectory(folder / "high-standing-pass.json.gz")
-    right = trajectory(folder / "wall-pass.json.gz")
-    images = [draw(left, right, t) for t in range(-8, 63)]
+    right = wall_recovery.trajectory()
+    images = [draw(left, right, t) for t in range(-8, 78)]
     images[0].save(out, save_all=True, append_images=images[1:], duration=60, loop=0, disposal=2)
 
 

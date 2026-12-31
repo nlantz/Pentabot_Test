@@ -1,4 +1,4 @@
-![Pentabot in MuJoCo. A sprint across a measured grid, a standing high jump over the one-metre line and a two-press wall jump.](docs/showcase.gif)
+![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. The spider flips and recovers upside down.](docs/showcase.gif)
 
 <p align="center">
   <a href="#first-drive"><b>Drive it</b></a> &nbsp; · &nbsp;
@@ -15,16 +15,21 @@
 when to jump and decide whether to push off a wall. The controller
 coordinates the legs. MuJoCo simulates every footfall at 1,000 Hz.
 
-The three clips play at one-third speed. The sprint camera follows the
-body across a fixed grid. The two side views use different scales.
-Each pose comes from a [fresh simulation](docs/showcase.py) checked
-against a recorded trial.
+The **sprint plays at full speed** and repeats four times while the
+two jumps play at **⅓ speed**. The gold dot marks the top of the chassis.
+Watch it swing underneath as the spider flips and lands on its feet.
+The [renderer](docs/showcase.py) checks every pose against its recorded trial.
 
 | Watch | What happened in the clip | Held-out result |
 |---|---|---:|
 | [Sprint](powerdrive/replays/sprint-fail.json.gz) | Averaged **1.99 m/s** but tracked the command continuously for only 37 of the required 500 ms. | 0/100 |
 | [High jump](powerdrive/replays/high-standing-pass.json.gz) | The lowest point of the spider reached **1.018 m** above the floor before a controlled landing. | 100/100 |
-| [Wall jump](powerdrive/replays/wall-pass.json.gz) | The second press came 180 ms after takeoff was requested. The feet delivered **2.57 N·s** of impulse against the wall. | 91/100 |
+| [Wall jump](docs/wall-recovery.json.gz) | The spider cleared **0.677 m** and regained control upside down **356 ms** after touchdown. | 91/100 for a wall push |
+
+In this [selected wall jump](docs/wall_recovery.py), the whole spider stayed
+above the **0.50 m** line throughout the push. Minimum clearance during contact
+was **0.639 m** and the chassis centre peaked at **0.812 m**.
+The [wall benchmark](powerdrive/MATRIX.md) doesn't require that height or a flip.
 
 ## First drive
 
@@ -53,11 +58,25 @@ the first jump matters on a long approach.
 ```sh
 ./drive-powered --replay powerdrive/replays/sprint-fail.json.gz
 ./drive-powered --replay powerdrive/replays/high-standing-pass.json.gz
-./drive-powered --replay powerdrive/replays/wall-pass.json.gz
+./drive-powered --replay docs/wall-recovery.json.gz
 ```
 
-Regenerate the animation with `python -m docs.showcase` in the project
-environment with Lato Black and DejaVu Sans Mono installed.
+The wall replay includes the full approach from the centre of the arena.
+For this jump the spider stopped with its centre 0.415 m from the wall.
+To try it, let the feet settle, press **2** and tap **+** four times to
+select 0.50 m/s. Press **W** and **J** together from rest, release **J**,
+then tap **J** again about 320 ms later while holding **W**.
+
+To reproduce the recording and both animations, run these commands in
+the project environment with Lato Black and DejaVu Sans Mono installed.
+
+```sh
+python -m docs.wall_recovery
+python -m docs.showcase
+python -m docs.jumps
+```
+
+![Side views of the standing jump and wall jump with a shared clock and separate height guides.](docs/jumps.gif)
 
 </details>
 
