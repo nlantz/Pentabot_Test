@@ -211,3 +211,23 @@ def test_cancel_also_clears_fast_input_for_one_tick():
     assert not any(s.d.input.move)
     s.act(Command(0.60, (1.0, 0.0)))
     assert s.d.racing
+
+
+@pytest.mark.parametrize("name,inverted", [("poised", False), ("under", True)])
+def test_stroke_selector_matches_live_and_waits_for_second_edge(name, inverted):
+    p = profile(name)
+    sim = Plant(p, "empty")
+    g = game(p, inverted=inverted)
+    pose = g.world.data.qpos.copy()
+    sim.reset(p, seed=42, xy=pose[:2], orientation=pose[3:7])
+    for i in range(68):
+        cmd = Command(0.02 * i, (0.15, 0) if i >= 20 else (0, 0), jump=i in (40, 50))
+        sim.act(cmd)
+        g.tick(cmd)
+        np.testing.assert_allclose(sim.w.data.qpos, g.world.data.qpos, atol=1e-9, rtol=0)
+        assert sim.d.active == g.driver.active
+        if i == 40:
+            assert sim.d.active == "launch" and "begin_options" in sim.d.j
+        if i < 50:
+            assert sim.d.active != "wall"
+    assert any(f["skill"] == "wall" for f in g.frames)

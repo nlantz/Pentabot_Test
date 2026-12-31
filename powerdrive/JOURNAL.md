@@ -1067,3 +1067,66 @@ python -m powerdrive.evaluate poised --high --workers 5
 python -m powerdrive.screen veer2 poised free --workers 4 --start 30640 --count 650 --cases wall wall_drive arc_jump walking_jump
 python -m powerdrive.pairing --inverted --count 2200 --workers 3
 ```
+
+## Does the takeoff selector generalize?
+
+The four proxy screens below use 650 training starts apiece, shared
+across all five candidates. Elapsed time was 1,118 s for the first
+three and 786 s for the last two.
+
+| Pilot | Wall | Wall to drive | Arc jump | Walking jump |
+|---|---:|---:|---:|---:|
+| veer2 | 575 | 579 | 620 | 642 |
+| poised | 582 | 584 | 630 | 644 |
+| free | 581 | 587 | 626 | 643 |
+| careful (0.08 margin) | 574 | 577 | 630 | 647 |
+| sure (0.15 margin) | 575 | 581 | 629 | 645 |
+
+The live training comparison for 280 upright wall and 280 wall-to-drive
+inputs took 4,156 worker seconds for poised and 4,632 for free. Poised
+scored 252 and 250 with one body strike total. Free scored 251 and 251
+with one. The previous wall policy scored 247 and 245 with three.
+Against the previous approach, poised won 15 trials and lost five.
+Free won 17 and lost seven. Both lost one of the previous 16 validation
+wall-to-drive passes. Poised still delivered the required push, but the
+first departure lasted just 1 ms before another foot touched. The
+validation cost for poised was 10,488 worker seconds. Keep the previous
+upright policy to preserve the successful return. Neither network
+reached 95% over the longer comparison.
+
+Inverted wall launches used 2,200 paired training starts with seven
+strokes, costing 2,220 s for collection and 28 s to fit. Base scored
+1,965 and hindsight scored 2,106. On the initial 440 reserved training
+starts the default margin gained seven passes but three additional
+strikes. With 0.15 margin it gained five passes without additional
+strikes. New training starts gave the following results.
+
+| Pilot | Screen /1400 | Screen strikes | Live /280 | Live strikes |
+|---|---:|---:|---:|---:|
+| veer2 wall policy | 1254 | 23 | 251 | 8 |
+| under | 1272 | 32 | 257 | 8 |
+| under15 | 1266 | 24 | 254 | 8 |
+
+Screen times were 94, 102 and 416 s. Live under and under15 training
+comparisons used 2,200 and 2,256 worker seconds. Under won eight
+starts and lost two. Under15 won four and lost one. These are small
+differences with considerable uncertainty. Under kept 16/16 inverted
+wall and single-press cases and 15/16 inverted sessions in 1,325
+worker seconds, but the strike rate on the larger sample is a concern.
+Test the more conservative selector across the entire suite before
+making the decision.
+
+```sh
+python -m powerdrive.evaluate poised --split train --cases wall wall_drive --count 280 --workers 4
+python -m powerdrive.pushfit careful --first --count 3200 --margin 0.08
+python -m powerdrive.pushfit sure --first --count 3200 --margin 0.15
+python -m powerdrive.screen careful sure --workers 4 --start 30640 --count 650 --cases wall wall_drive arc_jump walking_jump
+python -m powerdrive.evaluate free --high --workers 4
+python -m powerdrive.evaluate free --split train --cases wall wall_drive --count 280 --workers 5
+python -m powerdrive.pushfit under --inverted --count 2200
+python -m powerdrive.pushfit under15 --inverted --count 2200 --margin 0.15
+python -m powerdrive.screen veer2 under under15 --workers 7 --start 32300 --count 1400 --cases inverted_wall
+python -m powerdrive.evaluate under under15 --split train --cases inverted_wall --count 280 --workers 4
+python -m powerdrive.evaluate under --cases inverted_wall inverted_session inverted_no_second --workers 4
+python -m powerdrive.evaluate under15 --high --workers 7
+```

@@ -101,7 +101,13 @@ def reproduce(name, workers, mode):
             if mode == "plan":
                 execute(
                     "pushfit",
-                    "under" if inverted else ("free" if not selector["margin"] else "poised"),
+                    (
+                        {0.025: "under", 0.15: "under15"}[selector["margin"]]
+                        if inverted
+                        else {0.0: "free", 0.025: "poised", 0.08: "careful", 0.15: "sure"}[
+                            selector["margin"]
+                        ]
+                    ),
                     flag,
                     "--count",
                     count,

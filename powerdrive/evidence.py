@@ -16,12 +16,20 @@ CASES = (
     "standing",
     "inverted_jump",
     "directional",
+    "landing_drive",
+    "walking_jump",
+    "turn_jump",
+    "arc_jump",
+    "warm_inverted",
+    "inverted_directional",
     "running",
     "run_landing",
     "wall",
     "inverted_wall",
     "wall_drive",
     "no_second",
+    "inverted_no_second",
+    "run",
     "sprint",
     "obstacle_standing",
     "obstacle_running",
@@ -46,7 +54,7 @@ def publish(name, split, folder, verify, cases):
     folder.mkdir(parents=True, exist_ok=True)
     for high, keys in [
         (False, cases),
-        (True, [k for k in cases if k in ("standing", "inverted_jump")]),
+        (True, [k for k in cases if k in ("standing", "inverted_jump", "warm_inverted")]),
     ]:
         for key in keys:
             seen = set()
