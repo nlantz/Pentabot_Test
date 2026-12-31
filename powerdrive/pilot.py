@@ -39,7 +39,14 @@ class Powered(Puppet):
         self.scale = v / self.p["voltage"]
 
     def request(self, cmd, sensors):
-        self.input = physical(cmd, 2)
+        # The stock dispatcher clears movement on the cancel edge.
+        # Clear the independent high-speed request on that tick too.
+        if cmd.cancel:
+            from workbench.driver import Command
+
+            self.input = Command(cmd.t)
+        else:
+            self.input = physical(cmd, 2)
         cmd = physical(cmd)
         if cmd.cancel or cmd.climb or cmd.brace:
             self.maneuver = False
@@ -191,6 +198,10 @@ class Powered(Puppet):
 
     def apply(self, outputs):
         self.path = None
+        if "limiter" in self.p:
+            from .load import measure
+
+            self.strain = measure(self)
         if not self.maneuver:
             if (
                 self.active == "drive"
@@ -211,6 +222,10 @@ class Powered(Puppet):
 
                         return stride(self, blend(self.p, np.linalg.norm(self.input.move)))
                     return stride(self, self.p["jog"])
+                if "limiter" in self.p:
+                    from .load import limited
+
+                    return stride(self, limited(self, self.p["race"]))
                 return stride(self, self.p["race"])
             self.racing = False
             self.power(1)

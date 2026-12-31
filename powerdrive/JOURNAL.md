@@ -931,3 +931,77 @@ python -m powerdrive.screen traction ground/g0035 --cases wall wall_drive --coun
 python -m powerdrive.screen turnover runner slide --cases running run_landing --count 480 --metric couple --start 73480 --workers 3
 python -m powerdrive.scaling turnover --steps 0 -1 -2 -3 -4 -5 --count 480 --workers 2
 ```
+
+## Support and stride amplitude
+
+Ground stopped after generation 53 (2,631 seconds). In two groups of
+360 paired training draws generation 40 gave 322 wall and 316 wall
+returns vs 334 and 317 without added feedback. Live validation of
+traction kept eight walks but regressed wall return to 15/16. It took
+3,803 worker seconds. Keep existing walking impedance.
+
+Swivel finished 63 generations in 3,432 s. Generation 20 improved the
+inverted wall screen from 508/550 to 518/550. Another 820 only improved
+743 to 746 and later generations fell below baseline. Live spin achieved
+15/16 inverted walls, 16/16 single presses and 15/16 inverted sessions
+in 1,397 worker seconds. Keep the earlier inverted wall control with
+the updated undirected launch.
+
+The 1 m/s sprint diagnostic on 18 starts found that pace2 generation 25
+could keep speed within 0.2 m/s for 522 ms on average, but supported
+intervals averaged just 221 ms. Fix the stepping period to 15 control
+ticks and try a phase correction during transfer between legs. Stopped
+meter at generation 55 (1,440 s). Neither variant passed sustained runs
+or throttle. Live tests on canter and amble (673 and 672 worker seconds)
+gave 0.866 and 0.864 m/s vs cadence at 0.722. Analog stayed at 3/16.
+Use pace2 and interpolate its parameters from 0.8 to 1.0 m/s.
+
+On 480 mixed training approaches a fixed 2–4% shorter stride improved
+the joint approach and launch count from 349 to between 361 and 365.
+Live validation took 924, 916 and 940 worker seconds, with just 10,
+11 and 12 running jumps and 7, 7 and 8 driving returns out of 16.
+A dozen initial gait phases gave at most 260/340 successful approaches
+and launches vs 256 for the original phase. Keep that phase.
+
+On 92 new training cases per movement through the full live scorer,
+drive96, runner, drive100 and drive97 passed 68, 64, 75 and 63 running
+jumps. Driving returns passed 32, 32, 32 and 29. All failed both
+sprint lengths. Unsafe long runs numbered 1, 0, 33 and 4. This took
+2,720, 2,552, 2,184 and 2,233 worker seconds. Hypothesis: preserve
+the quick approach and reduce repetitive joint acceleration on
+longer runs by smoothing the encoder second difference and reducing
+stroke length proportionally. Fix a field name collision with the
+jump loading pose in the first implementation and repeat the comparison.
+Relief, relief2 and relief3 achieved 13, 10 and 14 running jumps, 5, 6
+and 6 driving returns. All avoided unsafe straight runs, but 6, 6 and
+3 unsafe direction changes remained (1,018, 886 and 593 worker seconds).
+In 360 training starts relief3 gave 274 running approaches and jumps
+at 1.992 m/s vs 278 at 1.993 without a limiter. Tune the transition
+between support pairs on large commanded heading changes.
+
+I also tested rapid inputs and found that X plus a held sprint key
+cleared only the slow motion channel. Clear both on that tick and let
+the held request take effect on the following tick. A Qt test verifies
+all four movement keys and a held jump. The rebuild command assembles
+the controller from the learned modules and checks the resulting digest.
+
+```sh
+python -m powerdrive.presets
+python -m powerdrive.evaluate drive98 drive97 drive96 --cases running run_landing sprint run run_stop fast_arc obstacle_running --workers 4
+python -m powerdrive.screen turnover swivel/g0000 swivel/g0010 swivel/g0020 --cases inverted_wall --count 550 --workers 2 --start 25551
+python -m powerdrive.combine canter drive100 meter=pace2/g0025:brisk
+python -m powerdrive.learn meter powerdrive/recipes/meter.json --workers 3 --generations 90
+python -m powerdrive.combine amble canter meter=meter/g0025
+python -m powerdrive.evaluate canter amble --workers 2 --cases meter analog throttle inverted_meter
+python -m powerdrive.combine spin drive96 inverted_mobile=swivel/g0020
+python -m powerdrive.evaluate spin --cases inverted_wall inverted_no_second inverted_session --workers 2
+python -m powerdrive.screen turnover swivel/g0020 swivel/g0035 swivel/g0045 swivel/g0050 --cases inverted_wall --count 820 --start 22404 --workers 3
+python -m powerdrive.evaluate drive96 runner drive100 drive97 --split train --cases running run_landing sprint run --count 92 --workers 5
+python -m powerdrive.offset drive97 --workers 2 --count 340
+python -m powerdrive.presets
+python -m powerdrive.evaluate relief relief2 relief3 --workers 4 --cases running run_landing sprint run fast_arc run_stop run_reverse run_change obstacle_running
+python -m powerdrive.screen drive100 drive96 relief relief2 relief3 --cases run sprint --workers 3 --count 360 --start 40621
+python -m powerdrive.screen drive100 drive96 relief relief2 relief3 --cases running run_landing --metric couple --workers 3 --count 360 --start 40621
+python -m powerdrive.evaluate veer veer2 veer3 --workers 4 --cases run_change run_reverse throttle fast_arc running run_landing run
+python -m powerdrive.evaluate relief3 --split train --cases running run_landing sprint run --count 92 --workers 4
+```

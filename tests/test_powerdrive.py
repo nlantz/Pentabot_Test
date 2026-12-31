@@ -197,3 +197,17 @@ def test_full_speed_to_jump_and_recovery_in_both_plants(name):
     assert any(f["skill"] == "launch" for f in g.frames)
     assert all(f["skill"] not in ("wall", "brace", "climb") for f in g.frames)
     assert sim.d.active == "drive"
+
+
+def test_cancel_also_clears_fast_input_for_one_tick():
+    p = profile(DEFAULT)
+    s = Plant(p, "empty")
+    s.reset(p)
+    for i in range(29):
+        s.act(Command(i * 0.02, (1.0, 0.0) if i > 13 else (0.0, 0.0)))
+    assert s.d.racing
+    s.act(Command(0.58, (1.0, 0.0), jump=True, cancel=True))
+    assert s.d.active == "drive" and not s.d.racing
+    assert not any(s.d.input.move)
+    s.act(Command(0.60, (1.0, 0.0)))
+    assert s.d.racing

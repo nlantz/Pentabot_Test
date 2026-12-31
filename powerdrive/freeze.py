@@ -26,12 +26,15 @@ def manifest(name):
         ROOT / "servo.c",
         ROOT / "vertical.json",
         ROOT / "rules.json",
-        ROOT / "profiles" / (name + ".json"),
+        *ROOT.glob("profiles/*.json"),
+        *ROOT.glob("recipes/*.json"),
+        *ROOT.glob("exports/*.json"),
+        Path("requirements-rl.txt"),
         Path("drive-powered"),
         Path("mobility/controllers/drive10.json"),
         Path("mobility/selection.sha256.json"),
     ]
-    for path in files:
+    for path in sorted(files):
         relative = str(path.resolve().relative_to(Path.cwd()))
         base[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     p = profile(name)

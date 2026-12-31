@@ -1,0 +1,6 @@
+{
+  "parent": "drive100",
+  "parts": {
+    "meter": "pace2/g0025:brisk"
+  }
+}

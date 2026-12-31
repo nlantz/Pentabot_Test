@@ -20,8 +20,13 @@ def stride(d, p):
         d.racing = True
         d.prev_run = None
         d.prev_action = None
+        d.shift_weight = 0.0
         d.rate = 0.0
         d.error = 0.0
+    if "change" in d.p and not p.get("march"):
+        from .load import blend
+
+        p = blend(d, p, np.asarray(d.input.move))
     d.power(p["voltage"], p["kp"], p["kd"])
     d.reaching = False
     goal = np.array([*d.input.move, d.input.yaw])
@@ -153,6 +158,10 @@ def measure(p, key, i, pace=None, approach=False):
             - loss
             - 1.4 * max(0, 4 - load)
         )
+    if "meter" in p and pace:
+        score += 0.011 * min(500, n) + 4 * good[a].mean() + 1.8 * min(1.0, hold / 160)
+        score -= 0.53 * np.count_nonzero(np.diff(ground[a])) + 4 * np.quantile(yaw[a], 0.985)
+        score -= 6 * np.mean(abs(r[a, 14])) + 19 * air
     if approach:
         # Reward a fast, consistent approach throughout the run, including
         # during the transition into steady tracking.

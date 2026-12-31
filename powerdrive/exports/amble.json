@@ -1,0 +1,6 @@
+{
+  "parent": "canter",
+  "parts": {
+    "meter": "meter/g0025"
+  }
+}

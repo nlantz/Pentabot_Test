@@ -26,11 +26,26 @@ def paths(d, p, v, omega):
     a = 2 * np.pi * phase
     z += p["bend"] * np.cos(a) + p["bend2"] * np.sin(a)
     z += p["see"] * np.cos(a) * fore
+    if "bridge_sin" in p:
+        imu = np.asarray(d.samples["imu"]["value"])
+        tilt = xy @ imu[:2]
+        rate = xy[:, 1] * imu[3] - xy[:, 0] * imu[4]
+        z += np.clip(p["plane"] * tilt + p["angular"] * rate, -0.004, 0.004)
+        # Five legs, five handovers. The body motion repeats more
+        # frequently than any individual leg trajectory.
+        z += p["bridge_sin"] * np.sin(5 * a) + p["bridge_cos"] * np.cos(5 * a)
+        z += p["outside"] * np.sin(a) * side
+        xy += p["align"] * np.sin(a[:, None]) * g.tangent
     return xy, z
 
 
 def blend(p, speed):
     # Mix the two five-leg gaits continuously across stick magnitudes.
+    if "meter" in p and speed > 0.80 + 1e-8:
+        a = min(1.0, (speed - 0.80) / 0.20)
+        if a >= 1.0 - 1.0e-8:
+            return p["meter"]
+        return {k: p["brisk"].get(k, 0.0) * (1 - a) + v * a for k, v in p["meter"].items()}
     a = np.clip((speed - 0.60) / 0.20, 0.0, 1.0)
     if a <= 1.0e-8:
         return p["jog"]
