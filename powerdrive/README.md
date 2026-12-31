@@ -12,7 +12,7 @@ tap **J** again and release W during the jump. The second jump uses the
 moving takeoff. Try **L** for slow motion and **V** to watch the replay.
 
 **For a wall jump**, approach a wall on foot at the default speed.
-Press and release **J** as the front foot reaches the wall. Keep the
+Press and release **J** just before the front foot touches the wall. Keep the
 direction held and tap **J** again in flight, roughly a fifth of a
 second after the first press. A single press lets the legs reach out
 and the spider fall. The driver has to supply the second edge. A foot
@@ -143,6 +143,7 @@ python -m powerdrive.endurance --out powerdrive/replays
 python -m powerdrive.crosscourt --workers 2
 python -m docs.approach --workers 3
 python -m docs.press_timing --workers 3
+python -m docs.runup --workers 3
 python -m docs.jumps
 ```
 

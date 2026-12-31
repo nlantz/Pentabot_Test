@@ -1184,3 +1184,45 @@ python -m powerdrive.crosscourt --workers 2
 python -m docs.approach --workers 3
 python -m docs.press_timing --workers 3
 ```
+
+## Press timing and running landings
+
+The extra 192 paired drives used 1,662 s. Moving both presses 200 ms
+earlier yielded 49/96 passes with 23 gains and 27 losses. Moving them
+200 ms later gave 39/96 with 14 gains and 28 losses. Earlier approaches
+had more missed wall loads (24 vs 11), later approaches had more short
+first flights (39 vs 25). One later drive failed the safety check.
+Across all 288 attempts, the pilot never issued an unauthorized
+maneuver. In 154 attempts a foot touched the wall before the first
+press. Of those 81 had a short departure, compared with 3/134
+without prior contact. A fixed shift trades one kind of failure for
+another. Investigate the path of the already loaded tip at launch.
+
+For a separate post-selection check, pair running jumps from the centre
+in all eight keyboard directions. For each direction test every approach
+from 460 to 760 ms in 20 ms increments. Hold the full request until
+320 ms after J, then release the key, select walk or continue the run.
+Each of the 128 starting seeds sees all three requests. Use the running
+jump gate for release and landing-drive gate for continued motion.
+Report the latter both with and without the extra 1.8 m/s approach
+threshold. Do not replace or combine these with the held-out trials.
+
+```sh
+python -m docs.runup --workers 3
+```
+
+All 384 drivers' presses initiated launches. The approach speed averaged
+1.955 m/s across the 128 matched trios. 115 were at least 1.8 m/s.
+Release achieved 81/128, walk 84/128 or 75 with the speed check, and
+full sprint 0/128. Continuing at 2 m/s hit a wall in 124 cases. 126
+exceeded the mean power gate and 101 the joint second-difference gate.
+Release and walk had no safety failures. Repeating with the additional
+observers matched all 384 results. First pass 920 s and replay 923 s.
+See [driving analysis](DRIVING.md). To separate open-floor support
+limitations from arena contact, repeat the pre-existing 240-start
+diagnostic on the selected profile. This is a training-set measurement
+and earns no credit.
+
+```sh
+python -m powerdrive.limits under15 --workers 3 --count 240
+```
