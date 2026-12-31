@@ -861,3 +861,73 @@ python -m powerdrive.evaluate fanout --workers 3 --cases directional landing_dri
 python -m powerdrive.evaluate rollover --workers 3 --cases inverted_session inverted_wall inverted_no_second
 python -m powerdrive.landing turnover --count 600 --workers 2
 ```
+
+## How much is the approach costing?
+
+The full live scoring path on 280 fresh training starts each for
+turnover gave 247 wall, 245 wall drive and 251 inverted wall passes in
+7,682 worker seconds. Of the 33 upright wall failures 17 had insufficient
+first flight and 16 failed the push. Of the 29 inverted failures, 14
+had insufficient flight. In 600 running jump returns, 309 touched a
+wall. After a clean takeoff the recovery proxy passed 212 of 235 without
+a wall hit and 6 of 238 with one. Do not steer, brake for the driver,
+or drop the failures.
+
+Fanout (339 worker seconds) passed 16/16 directional jumps but 2/16
+landing drives, 0/16 obstacles, seven unsafe. Reject. Rollover used
+1,159 worker seconds and improved inverted session to 15/16 but
+inverted wall regressed to 15/16. Retain twist generation 50 and the
+prior inverted wall stroke. Axial stopped after generation 35 (2,420 s).
+On 440 fresh attempts the control passed 381 wall, 367 wall drive.
+Axial generation 20 managed 380 and 375. In live tests the upright
+wall return dropped to 15/16. Reject. Train a controller that adjusts
+walking gains by relative foot height, touch and angular velocity.
+Separately tune inverted takeoff and push together with 19% of the
+batch revisiting previously missed pushes or split launches.
+
+The inverted knee experiment upside took 1,914 seconds. Quickflip
+achieved 1.791 m/s on short sprints but scored 0/16 in all four faster
+inverted movements in 401 worker seconds. 12/16 long runs were unsafe.
+Do not select this faster approach.
+
+Ready stopped at generation 60 (2,931 s). Smooth stopped at generation
+30 (1,393 s). Smoothing commanded velocity between ticks and correcting
+diagonal support each helped running recovery but reduced approach speed.
+On 270 training inputs, the turnover, smooth generation 15, and ready
+generation 50 recovery proxy passed 192, 211 and 210 running jumps
+and 88, 110 and 113 jog returns. On a different 420, adding the
+approach speed check to takeoff gave 304, 291 and 300. Live validation
+of glide and slide (940 and 697 worker seconds plus 1,685 for the wall
+and driving checks) gave 10 and 11 running jumps vs 14 in turnover.
+None passed sprints. Longer runs improved from six to zero unsafe.
+At 4% extra stroke, 198 and 199 of 260 training approaches and launches
+met the speed and takeoff gates. Rush, dash and runner scored 8, 10 and
+11 of 16 running jumps and 5, 4 and 9 driving returns in 908, 810 and
+807 worker seconds. Check small changes to turnover directly, preserving
+its motion pattern. Expanded tests pass against live Qt keyboard input
+and compare both physics paths during high-speed launches.
+
+```sh
+python -m powerdrive.learn smooth powerdrive/recipes/smooth.json --workers 3 --generations 72
+python -m powerdrive.evaluate turnover --split train --cases wall wall_drive inverted_wall --workers 3 --count 280
+python -m powerdrive.screen turnover axial/g0015 axial/g0020 axial/g0025 axial/g0030 --cases wall wall_drive --start 67580 --count 440 --workers 3
+python -m powerdrive.screen turnover smooth/g0015 smooth/g0025 ready/g0050 --cases running run_landing --metric couple --start 51801 --count 420 --workers 3
+python -m powerdrive.screen turnover smooth/g0015 smooth/g0025 ready/g0050 --cases running run_landing --metric recovery --start 51801 --count 270 --workers 3
+python -m powerdrive.learn ground powerdrive/recipes/ground.json --workers 3 --generations 68
+python -m powerdrive.combine glide turnover race=smooth/g0015 inverted_turning=twist/g0050 mobile=axial/g0020
+python -m powerdrive.combine slide glide race=ready/g0050
+python -m powerdrive.evaluate glide slide --workers 3 --cases running run_landing run sprint fast_arc run_stop obstacle_running
+python -m powerdrive.evaluate glide --workers 2 --cases wall wall_drive inverted_session no_second early late
+python -m powerdrive.combine quickflip turnover high_race=upside/g0065
+python -m powerdrive.evaluate quickflip --cases inverted_run inverted_sprint inverted_fast_arc inverted_meter --workers 2
+python -m powerdrive.scaling glide slide --count 260 --workers 2
+python -m powerdrive.presets
+python -m powerdrive.evaluate rush dash runner --workers 4 --cases running run_landing sprint run run_stop fast_arc obstacle_running
+python -m powerdrive.learn swivel powerdrive/recipes/swivel.json --workers 3 --generations 63
+python -m powerdrive.screen turnover ground/g0005 ground/g0010 ground/g0015 ground/g0025 --cases wall wall_drive --count 360 --workers 3 --start 32600
+python -m powerdrive.combine traction turnover ground=ground/g0040 inverted_turning=twist/g0050
+python -m powerdrive.evaluate traction --workers 3 --cases wall wall_drive arc walk0 walk45 walk90 walk135 walk180 walk225 walk270 walk315 walking_jump turn_jump arc_jump landing_drive session stop directional standing --high
+python -m powerdrive.screen traction ground/g0035 --cases wall wall_drive --count 360 --workers 3 --start 32600
+python -m powerdrive.screen turnover runner slide --cases running run_landing --count 480 --metric couple --start 73480 --workers 3
+python -m powerdrive.scaling turnover --steps 0 -1 -2 -3 -4 -5 --count 480 --workers 2
+```

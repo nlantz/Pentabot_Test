@@ -101,6 +101,12 @@ def measure(p, key, i, observe=None, approach=False, strike=False, ready=False):
             score -= 3 * track[:, 6].mean() + 340 * max(0, jitter - 0.073) + 0.16 * max(0, power - 73)
             score -= 2 * (k - t < 14) + max(0.0, 2.8 * (tilt - 0.29))
             ok = ok and jitter <= 0.085 and power < 80
+            if "match" in p["race"]:
+                # Penalize contact chatter and body motion throughout
+                # the approach without assuming a future button time.
+                gaps = np.diff(track[:, 6])
+                score -= 0.13 * np.sum(abs(gaps)) + 5 * abs(track[:, 14]).mean()
+                score += 3 * (1 - track[:, 6].mean()) - 13 * abs(speed - 2)
             energy = power
             rate = jitter
         return np.array(

@@ -1,0 +1,7 @@
+{
+  "parent": "turnover",
+  "parts": {
+    "ground": "ground/g0040",
+    "inverted_turning": "twist/g0050"
+  }
+}

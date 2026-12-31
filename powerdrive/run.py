@@ -19,6 +19,7 @@ def stride(d, p):
             g.phase = (g.phase + p["start_phase"]) % 1.0
         d.racing = True
         d.prev_run = None
+        d.prev_action = None
         d.rate = 0.0
         d.error = 0.0
     d.power(p["voltage"], p["kp"], p["kd"])
@@ -67,6 +68,10 @@ def stride(d, p):
     d.prev_run = q
     desired = np.clip(target, *d.limits.T)
     d.previous = np.clip((desired - d.reference) / d.config["slew"], -1.0, 1.0)
+    if "match" in p:
+        from .continuity import smooth
+
+        return smooth(d, p, d.previous)
     return d.previous.copy()
 
 

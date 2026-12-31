@@ -4,6 +4,7 @@ from powerdrive.model import game, profile, robot, physical
 from powerdrive.plant import Plant
 from powerdrive.scenarios import CASES, STOCK, SPEED, schedule, seed_for
 from workbench.driver import Command
+from powerdrive.window import DEFAULT
 
 
 def test_frozen_goals_and_disjoint_population():
@@ -32,7 +33,7 @@ def test_frozen_goals_and_disjoint_population():
         assert np.linalg.norm(physical(c, 2).move) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("name", ["stock", "pulse", "burst0", "selectjump"])
+@pytest.mark.parametrize("name", ["stock", "pulse", "burst0", "selectjump", DEFAULT])
 def test_training_matches_live(name):
     p = profile(name)
     sim = Plant(p, "empty")
@@ -79,9 +80,9 @@ def test_powered_keyboard_and_hud(tmp_path):
 import sys
 from pathlib import Path
 from PySide6.QtTest import QTest
-from powerdrive.window import QApplication, PoweredWindow, Qt, game, profile
+from powerdrive.window import DEFAULT, QApplication, PoweredWindow, Qt, game, profile
 app=QApplication([])
-v=PoweredWindow(game(profile("selectjump")),Path(sys.argv[1])/"powered.json")
+v=PoweredWindow(game(profile(DEFAULT)),Path(sys.argv[1])/"powered.json")
 v.timer.stop()
 v.renderer.stop()
 v.reader.disconnect()
@@ -103,6 +104,25 @@ for k,speed in [(None,.30),(Qt.Key_4,2.),(Qt.Key_3,1.),(Qt.Key_1,.12),(Qt.Key_Pl
     v.draw()
     assert f"Requested {speed:.2f} m/s" in v.hud.text()
 QTest.keyRelease(w,Qt.Key_W)
+for key,expected in [(Qt.Key_A,(0,1)),(Qt.Key_S,(-1,0)),(Qt.Key_D,(0,-1))]:
+    QTest.keyPress(w,key)
+    v.next_step=0
+    v.tick()
+    assert tuple(v.game.frames[-1]["cmd"]["move"])==tuple(.085*x for x in expected)
+    QTest.keyRelease(w,key)
+QTest.keyClick(w,Qt.Key_2)
+for _ in range(25):
+    v.next_step=0
+    v.tick()
+QTest.keyPress(w,Qt.Key_J)
+v.next_step=0
+v.tick()
+assert v.game.frames[-1]["cmd"]["jump"]
+assert v.game.driver.active=="launch"
+v.next_step=0
+v.tick()
+assert not v.game.frames[-1]["cmd"]["jump"]
+QTest.keyRelease(w,Qt.Key_J)
 v.close()
 """,
             str(tmp_path),
@@ -115,7 +135,7 @@ v.close()
 
 @pytest.mark.parametrize("inverted", [False, True])
 def test_jump_height_is_driver_selected(inverted):
-    p = profile("selectjump")
+    p = profile(DEFAULT)
     peaks = []
     for high in (False, True):
         sim = Plant(p, "empty")
@@ -139,7 +159,7 @@ def test_jump_height_is_driver_selected(inverted):
 def test_live_second_press_and_coast():
     from powerdrive.plant import episode
 
-    p = profile("selectjump")
+    p = profile(DEFAULT)
 
     def run(key):
         presses = 0
@@ -154,3 +174,26 @@ def test_live_second_press_and_coast():
 
     assert not run("no_second")
     assert run("wall")
+
+
+@pytest.mark.parametrize("name", sorted({"glide", "slide", DEFAULT}))
+def test_full_speed_to_jump_and_recovery_in_both_plants(name):
+    p = profile(name)
+    sim = Plant(p, "empty")
+    sim.reset(p, seed=42)
+    g = game(p)
+    energy = 0.0
+    for i in range(105):
+        move = (0.0, 0.0) if i < 20 or i >= 78 else (0.8, 0.6) if i < 66 else (0.24, 0.18)
+        cmd = Command(0.02 * i, move, jump=i == 50)
+        sim.act(cmd)
+        g.tick(cmd)
+        energy += sim.trace[:, 0].sum() * 0.001
+        assert sim.d.active == g.driver.active
+        np.testing.assert_allclose(sim.w.data.qpos, g.world.data.qpos, atol=1e-9, rtol=0)
+        np.testing.assert_allclose(sim.w.data.qvel, g.world.data.qvel, atol=1e-8, rtol=0)
+    assert g.world.bus.report()["electrical_J"] == pytest.approx(energy)
+    assert g.world.bus.report()["W_peak"] <= p["watts"] + 1e-8
+    assert any(f["skill"] == "launch" for f in g.frames)
+    assert all(f["skill"] not in ("wall", "brace", "climb") for f in g.frames)
+    assert sim.d.active == "drive"

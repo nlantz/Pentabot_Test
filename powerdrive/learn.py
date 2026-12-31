@@ -173,6 +173,47 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i, *metrics = args
     try:
+        if metrics and metrics[0] == "impulse":
+            from .wallstudy import measure
+
+            code, r = measure((p, key, i))
+            onset, air, hold, impulse, work, out = r[7], r[8], r[13], r[14], r[15], r[16]
+            score = (
+                2 * min(1.0, air / 80.0)
+                + 1.3 * min(1.0, hold / 7.0)
+                + np.clip(impulse / 0.39, 0.0, 1.0)
+            )
+            score += (
+                np.clip(work / 0.14, -0.5, 1.0)
+                + np.clip(out / 0.24, -0.5, 1.0)
+                - 3 * r[17]
+                - 0.16 * r[11]
+            )
+            score -= abs(min(air, 350.0) - 310.0) * 0.003
+            return np.array(
+                [
+                    score,
+                    code == "ok",
+                    r[9],
+                    r[10],
+                    air,
+                    onset,
+                    hold,
+                    impulse,
+                    work,
+                    out,
+                    r[17],
+                    r[11],
+                    r[0],
+                    r[1],
+                    r[2],
+                ],
+                float,
+            )
+        if metrics and metrics[0] == "ground":
+            from .ground import measure
+
+            return measure(p, key, i)
         if metrics and metrics[0] == "walk":
             from .inversion import measure
 

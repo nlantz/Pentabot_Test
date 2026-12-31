@@ -1,0 +1,80 @@
+{
+  "parent": "turnover",
+  "section": "ground",
+  "setup": {
+    "ground": {}
+  },
+  "seed": 45132,
+  "cases": [
+    "wall",
+    "wall_drive",
+    "wall",
+    "walk0",
+    "wall_drive",
+    "wall",
+    "wall_drive",
+    "walk90"
+  ],
+  "population": 14,
+  "batch": 16,
+  "screen": 64,
+  "bonus": 10,
+  "risk": 0.38,
+  "screen_type": "ground",
+  "ranges": {
+    "kp": [
+      0,
+      1.5,
+      -5.0,
+      7.0
+    ],
+    "kd": [
+      0,
+      0.029,
+      -0.13,
+      0.14
+    ],
+    "threshold": [
+      0.004,
+      0.002,
+      0.0,
+      0.016
+    ],
+    "rate": [
+      0.01,
+      0.065,
+      -0.29,
+      0.44
+    ],
+    "spring": [
+      0,
+      3,
+      -12,
+      17
+    ],
+    "boost": [
+      0.04,
+      0.051,
+      0,
+      0.4
+    ],
+    "contact_p": [
+      -3,
+      7,
+      -18,
+      28
+    ],
+    "contact_d": [
+      0,
+      0.12,
+      -0.32,
+      0.62
+    ],
+    "release": [
+      0.02,
+      0.2,
+      0,
+      0.86
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "glide",
+  "parts": {
+    "race": "ready/g0050"
+  }
+}

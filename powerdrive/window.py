@@ -11,6 +11,9 @@ from .model import game, profile
 from .scenarios import SPEED
 
 
+DEFAULT = "turnover"
+
+
 class PoweredWindow(SpiderWindow):
     def __init__(self, g, out):
         super().__init__(g, out)
@@ -56,7 +59,7 @@ class PoweredWindow(SpiderWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("profile", nargs="?", default="selectjump")
+    parser.add_argument("profile", nargs="?", default=DEFAULT)
     parser.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
     parser.add_argument("--inverted", action="store_true")
     parser.add_argument("--replay", type=Path)

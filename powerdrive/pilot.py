@@ -218,6 +218,10 @@ class Powered(Puppet):
                 from .inversion import prepare
 
                 prepare(self, self.p["incline"])
+            if "ground" in self.p and self.active == "drive" and self.samples["imu"]["value"][2] < 0:
+                from .ground import support
+
+                support(self, self.p["ground"])
             action = super().apply(outputs)
             if self.active == "drive" and "shorten" in self.p and self.samples["imu"]["value"][2] < 0:
                 from .compact import shorten

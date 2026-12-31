@@ -31,3 +31,9 @@ if __name__ == "__main__":
     save("pause", p)
     p = profile("turnover")
     save("narrowwalk", dict(p, shorten=dict(front=0.012, back=0.012, shape=3)))
+    from .scaling import adjust
+
+    for label, parent, gain in [("rush", "glide", 4), ("dash", "slide", 4), ("runner", "glide", 2)]:
+        p = adjust(profile(parent), gain)
+        p["mobile"] = profile("turnover")["mobile"]
+        save(label, p)

@@ -1,0 +1,8 @@
+{
+  "parent": "turnover",
+  "parts": {
+    "race": "smooth/g0015",
+    "inverted_turning": "twist/g0050",
+    "mobile": "axial/g0020"
+  }
+}
