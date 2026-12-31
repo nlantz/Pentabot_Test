@@ -5,7 +5,7 @@ from .plant import episode
 from .learn import first
 
 
-def measure(p, key, i, observe=None):
+def measure(p, key, i, observe=None, approach=False):
     buf = []
     triggered = False
     t = None
@@ -13,6 +13,8 @@ def measure(p, key, i, observe=None):
         if not triggered and cmd.jump:
             if observe:
                 observe(s.d)
+            local = np.asarray(cmd.move)
+            local = local / np.linalg.norm(local)
             triggered = True
             t = len(buf) * 20
             direction = s.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.array(cmd.move)
@@ -64,6 +66,37 @@ def measure(p, key, i, observe=None):
         score += 4 * min(1, max(0, k - t) / 37) - 2 * max(0, k - t - 56) / 10
         score -= 0.5 * rate + 1.5 * tilt + 12 * max(0, 0.15 - travel)
     passed = z - k >= 60 and rise > 0.012 and k - t <= 160 and depth <= 6
+    if approach:
+        # Couple the sprint to an arbitrary press. Require the approach
+        # itself to track before awarding credit for a successful flight.
+        v = local
+        forward = r[t - 170 : t, 2:4] @ v
+        speed = forward[-100:].mean()
+        yaw = np.abs(r[t - 170 : t, 4]).mean()
+        side = np.abs(r[t - 170 : t, 2:4] @ [-v[1], v[0]]).mean()
+        air = r[t - 170 : t, 6].mean()
+        ok = passed and speed >= 1.8 and speed <= 2.2
+        score += 7 * passed - 17 * abs(speed - 2.0) - 4 * yaw - 7 * side - 2 * air
+        return np.array(
+            [
+                score,
+                ok,
+                rise,
+                height,
+                z - k,
+                tilt,
+                travel,
+                depth,
+                side,
+                energy,
+                rate,
+                yaw,
+                k - t,
+                speed,
+                air,
+            ],
+            float,
+        )
     return np.array(
         [
             score,

@@ -14,6 +14,12 @@ def extension(d, j):
     gain = gain ** j["shape"]
     length = j["push"] if push else j["reach"]
     align = j["toward"] if push else j["align"]
+    if push and "timed" in j:
+        # Later presses happen at a different point in the arc. Keep the
+        # pushing foot's angle relative to gravity as the trunk rotates.
+        late = np.clip((d.pushed - d.jumped - 0.19) / 0.1, -1.0, 1.0)
+        length += late * j["timed"]
+        align += late * j["turn_late"]
     reach = d.bearing * length + align * (d.bearing - d.gait.radial)
     xy = j["rest"] * d.gait.radial + gain[:, None] * reach
     if push:
@@ -22,6 +28,12 @@ def extension(d, j):
     else:
         drop = j["lift"]
     down = j["catch"] - gain * drop
+    if push and "timed" in j:
+        imu = np.asarray(d.samples["imu"]["value"])
+        slope = xy @ imu[:2]
+        rate = xy[:, 1] * imu[3] - xy[:, 0] * imu[4]
+        down -= d.sign * (j["plane"] * slope - j["spin"] * rate)
+        down -= gain * late * (j["angle_late"] + phase * j["slide_late"])
     if "settle" in j and not push:
         # Start opening the landing stance on the way down. The first
         # switch closure still disables reach power without a second edge.

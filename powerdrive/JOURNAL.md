@@ -556,3 +556,46 @@ python -m powerdrive.learn ripple powerdrive/recipes/ripple.json --workers 2 --g
 python -m powerdrive.learn wave powerdrive/recipes/wave.json --workers 2 --generations 108
 python -m powerdrive.learn compass powerdrive/recipes/compass.json --workers 2 --generations 90
 ```
+
+## Wall pushes and streaming inputs
+
+Stridejump used 3,813 worker seconds for 26 priority cases. It passed
+16/16 wall, 15/16 wall drive, 15/16 inverted wall and 9/16 running
+jumps. All five negative-input and cancel cases and walking, arc and
+turn jumps passed every trial. The two long sessions used another
+2,325 worker seconds. Upright and inverted sessions passed 15/16 and
+10/16 respectively. All six inverted failures missed sustained tracking
+on one straight or arc segment apiece. Train the faster end of the
+inverted walk while keeping the elbow configuration.
+
+Backjump finished 52 generations (3,170 s) and stepjump stopped at 17
+(1,285 s) with repeated 36/36 on the moving vertical jump screen.
+The first comparison of H modes on selectjump used 537 and 512 worker
+seconds. Both modes scored 16/16 upright and 15/16 inverted, with 16/16
+on a later inverted press. High uses the extra first-flight 1 m gate.
+
+The best of four inverted wall curves on common training starts was
+inverted_finish generation 25 (331/360) versus 325/360 on switchback.
+Upright finish generation 15 passed 215/240 and 210/240 wall and wall
+drive, similar to the earlier comet (214 and 212). On a separate
+1,000-start audit of stridejump, the upright and inverted proxies
+passed 862 and 941. Upright had 35 brief contacts and 32 missed work
+thresholds after an otherwise sufficient departure. Work misses averaged
+261 ms from the first press to the second versus 211 ms for successes.
+Test longer first flight and foot placement responsive to the gyro and
+elapsed time of the driver's second press.
+
+Compass stopped after generation 42 (2,140 s) with no improvement
+in worst clearance. Ripple stopped after 47 (2,224 s) with 20 ms
+sustained and joint second differences above the gate. Train the
+stride and running launch together, scoring the quality of the approach
+as well as the resulting jump.
+
+```sh
+python -m powerdrive.wallstudy stridejump --count 1000 --workers 3
+python -m powerdrive.learn airtime powerdrive/recipes/airtime.json --workers 3 --generations 73
+python -m powerdrive.learn latepush powerdrive/recipes/latepush.json --workers 2 --generations 65
+python -m powerdrive.learn lateinverse powerdrive/recipes/lateinverse.json --workers 2 --generations 45
+python -m powerdrive.learn incline powerdrive/recipes/incline.json --workers 3 --generations 66
+python -m powerdrive.learn couple powerdrive/recipes/couple.json --workers 3 --generations 86
+```

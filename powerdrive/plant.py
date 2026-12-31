@@ -95,9 +95,15 @@ def cached(scene, voltage, watts):
     return Plant(dict(watts=watts, voltage=voltage), scene)
 
 
-def episode(p, key, i, move_scale=1.0, lead_in=False):
+def episode(p, key, i, move_scale=1.0, lead_in=False, walk_test=False):
     seed = seed_for("train", key, i)
     scene, spawn, parts = schedule(robot(p), key, seed)
+    if walk_test:
+        rng = np.random.default_rng(seed + 32322)
+        angle = rng.uniform(-np.pi, np.pi)
+        spin = float(rng.choice([-1.0, 1.0])) if key == "inverted_arc" else 0.0
+        move = rng.uniform(0.27, 0.375) * 0.5 * np.array([np.cos(angle), np.sin(angle)])
+        parts[1] = ("drive", int(rng.integers(59, 74)), dict(move=move, yaw=spin))
     if lead_in:
         # Training only. Undirected presses immediately after a randomized
         # driver input including curves and spins.

@@ -173,6 +173,10 @@ class Powered(Puppet):
                 return stride(self, self.p["race"])
             self.racing = False
             self.power(1)
+            if "incline" in self.p and self.active == "drive" and self.samples["imu"]["value"][2] > 0:
+                from .inversion import prepare
+
+                prepare(self, self.p["incline"])
             return super().apply(outputs)
         j = self.j
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
