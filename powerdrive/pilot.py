@@ -188,10 +188,10 @@ class Powered(Puppet):
         change = super().joint_change(action, driving)
         if self.maneuver and self.active == "launch" and "burst" in self.j:
             k = round((self.time - self.jumped) / 0.02) - self.j["prep"]
-            if k == 0:
+            if k == 0 or ("coast" in self.j and k in (1, 2)):
                 # A linear change in reference velocity. Integral and
                 # configured peak slew remain bounded at every substep.
-                slope = self.j.get("slope", 0.0)
+                slope = self.j.get(("slope", "rising", "coast")[k], 0.0)
                 room = np.minimum(abs(action), 1.0 - abs(action))
                 delta = np.clip(slope * action, -room, room)
                 change = (action + np.linspace(-1.0, 1.0, 20)[:, None] * delta) / 20.0
@@ -236,10 +236,15 @@ class Powered(Puppet):
             end[:, 1] += self.sign * pitch if not self.inverted else knee - pitch
             end[:, 2] -= knee if self.inverted else self.sign * knee
             if k >= 2:
-                return self.pose(
+                target = self.pose(
                     j["end"] * radial - amount * v * j["sweep"],
                     j["depth"] + j["bias"] * amount * self.front,
                 )
+                if k == 2 and "coast" in j:
+                    from .release import balance
+
+                    return balance(self, target, j)
+                return target
             angle = j.get("turn", 0.08)
             sweep = angle + float(a) * j.get("second", angle)
             end[:, 0] -= amount * sweep * (self.gait.tangent @ v)

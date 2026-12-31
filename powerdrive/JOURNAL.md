@@ -280,3 +280,27 @@ Liftoff passed 4/16 running jumps and 0/16 landing drives from a run.
 Compare 24 candidate curves against identical driver sequences, simulated
 from the original start for every candidate. Store only pre-action sensor
 samples, the press bearing, leg phase and subsequent outcomes for learning.
+
+## Consistent release from stride
+
+Liftoff consumed 963 worker seconds. Wall passed 16/16 and wall drive
+15/16 but walking and arc jumps each scored 0/16. Narrow used 272 worker
+seconds and scored 0/16 on obstacles, with 9 unsafe. The shortened stance
+reduced clearance. End the fold branch. In larger train-only comparisons
+liftoff passed 108/120 walls, 103/120 wall drives and 150/200 inverted
+walls. Opening the stance before touchdown took walking jumps from
+1/120 to 117/120 and arc jumps from 1/120 to 112/120 in paired screens.
+
+A train audit of 450 inverted approaches found 87 brief first departures,
+80 of them between 50 and 60 ms. This coincides with changing from
+launch to retraction. Upright wall had 38/450 misses including 15 in
+the first 5 ms. Test shaping the velocity of the next two references and
+blending towards the measured leg configuration as support unloads.
+
+```sh
+python -m powerdrive.combine balanced liftoff mobile=catch1/g0010 running=running1/g0040
+python -m powerdrive.evaluate balanced --cases walking_jump arc_jump wall wall_drive inverted_wall running run_landing no_second inverted_no_second cancel early late turn_jump --workers 2
+python -m powerdrive.failures balanced --count 450 --workers 3
+python -m powerdrive.learn release powerdrive/recipes/release.json --workers 2 --generations 82
+python -m powerdrive.learn release_inverse powerdrive/recipes/release_inverse.json --workers 2 --generations 82
+```

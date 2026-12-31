@@ -5,12 +5,14 @@ from .plant import episode
 from .learn import first
 
 
-def measure(p, key, i):
+def measure(p, key, i, observe=None):
     buf = []
     triggered = False
     t = None
     for _, cmd, s in episode(p, key, i):
         if not triggered and cmd.jump:
+            if observe:
+                observe(s.d)
             triggered = True
             t = len(buf) * 20
             direction = s.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.array(cmd.move)

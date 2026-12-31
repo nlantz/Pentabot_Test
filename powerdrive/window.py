@@ -48,7 +48,7 @@ class PoweredWindow(SpiderWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("profile", nargs="?", default="vault")
+    parser.add_argument("profile", nargs="?", default="balanced")
     parser.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
     parser.add_argument("--inverted", action="store_true")
     parser.add_argument("--replay", type=Path)

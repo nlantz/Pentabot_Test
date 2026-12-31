@@ -8,9 +8,6 @@
   "population": 20,
   "batch": 7,
   "screen": 24,
-  "setup": {
-    "race": {}
-  },
   "initial": {
     "filter": 0.32,
     "smooth": 0.55,

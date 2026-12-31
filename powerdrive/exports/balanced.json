@@ -1,0 +1,7 @@
+{
+  "parent": "liftoff",
+  "parts": {
+    "mobile": "catch1/g0010",
+    "running": "running1/g0040"
+  }
+}
