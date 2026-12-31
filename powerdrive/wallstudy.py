@@ -20,7 +20,7 @@ def measure(job):
                 before = np.vstack(trace)
                 sensed = sum(sim.d.samples["switches"]["value"])
                 phase = sim.d.gait.phase
-                face = max(sim.d.front)
+                face = max(sim.d.gait.radial @ c.move) / np.linalg.norm(c.move)
         if len(presses) > 1 and len(trace) * 20 >= presses[-1] + 840:
             break
         trace.append(sim.trace.copy())

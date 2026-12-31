@@ -86,6 +86,14 @@ def measure(p, key, i):
             + max(0, depth - 5.6)
             + 100 * max(0, jerk - 0.082)
         )
+    if "pinch" in p["aim"]:
+        # Compare approach and exit relative to the original desired
+        # direction, on a free jump. No barrier position enters the pilot.
+        rising = np.minimum(right[: peak + 1] - 0.417, 1 - low[: peak + 1])
+        falling = np.minimum(0.602 - left[peak:], 1 - low[peak:])
+        score -= 24 * max(0, rising.max()) + 24 * max(0, falling.max())
+        score -= 19 * max(0.0, 0.96 - height) + 3 * (r[:, 8].max() > 1.216)
+        score += 2 * fine + 2 * stable
     if "yaw_match" in p["aim"]:
         # Distinguish the approach and descent ends of the crossing.
         approach = right[: peak + 1]

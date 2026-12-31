@@ -770,3 +770,43 @@ python -m powerdrive.learn weighting powerdrive/recipes/weighting.json --workers
 python -m powerdrive.learn anchor powerdrive/recipes/anchor.json --workers 3 --generations 54
 python -m powerdrive.revisit push bound2 inverted_wall wall wall_drive --workers 3 --count 1900
 ```
+
+## Flight, push and landing have different failure modes
+
+Cadence validation took 12,284 worker seconds plus 482 for high.
+Both wall orientations, the wall return to drive and all walking jumps
+passed 16/16. The sprint averaged 1.960 m/s upright, 0.876 inverted.
+Neither passed any attempts. Running jump returns passed 5/16,
+inverted driving sessions 12/16. Only 3/16 analog drives passed.
+
+The first revisit collection encountered an unsupported first press.
+Make the diagnostic calculate command azimuth directly even if the driver
+rejects a request. Repeat from the start. In 1,900 unrestricted examples
+each there were 157 inverted wall, 194 wall and 203 wall drive misses
+in this diagnostic. In the three sets 64, 76 and 103 were very early
+unloads. Entry control trains on the missed contacts after the push.
+
+Weighting was stopped after generation 42 (1,653 s). At generation 25,
+200 of 270 running jumps passed the recovery proxy vs 196 for bound2.
+Jog returns improved from 86 to 99. Anchor plateaued at generation 26
+(1,644 s). On 360 wall and 360 wall drive starts the controls gave
+318 and 305. Anchor generation 15 had 318 and 301, generation 25
+314 and 305. Reject anchor.
+
+On 180 inverted training sessions with two undirected jumps each,
+28 jumps from motion had a very brief first flight. Of 112 stationary
+requests, five landed too late and one had a very short flight. Try
+faster recovery from a randomized mixture of spinning and walking
+approaches. For the high directional experiment start the sideways
+motion as soon as the feet leave the ground. Change the timing per leg
+and independently compensate rotation about vertical and transverse axes.
+
+```sh
+python -m powerdrive.learn inreach powerdrive/recipes/inreach.json --workers 3 --generations 57
+python -m powerdrive.learn engage powerdrive/recipes/engage.json --workers 3 --generations 56
+python -m powerdrive.screen bound2 weighting/g0025 weighting/g0035 weighting/g0040 --cases running run_landing --metric recovery --count 270 --start 67300 --workers 3
+python -m powerdrive.screen bound2 anchor/g0000 anchor/g0015 anchor/g0025 --cases wall wall_drive --count 360 --start 38420 --workers 3
+python -m powerdrive.transitions bound2 --workers 2 --count 180
+python -m powerdrive.learn twist powerdrive/recipes/twist.json --workers 3 --generations 58
+python -m powerdrive.learn scissor powerdrive/recipes/scissor.json --workers 3 --generations 96
+```

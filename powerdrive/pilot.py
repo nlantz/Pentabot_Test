@@ -364,7 +364,10 @@ class Powered(Puppet):
             and self.time - self.jumped < j.get("tuck_time", 0)
             and "fold" in j
         ):
-            from .fold import tuck
+            if "pinch" in j:
+                from .scissor import tuck
+            else:
+                from .fold import tuck
 
             return tuck(self, j)
         if self.active == "flight" and self.time - self.jumped < j.get("tuck_time", 0):
