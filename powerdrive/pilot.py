@@ -148,6 +148,18 @@ class Powered(Puppet):
                             if k.startswith("rise_") and k != "apex_s"
                         },
                     }
+                if "axial" in self.j:
+                    # When the commanded bearing points nearly along
+                    # a leg, a single tip needs to take most of the load.
+                    alignment = np.clip((max(self.front) - 0.915) / 0.075, 0.0, 1.0)
+                    self.j = {
+                        **self.j,
+                        **{
+                            name[6:]: self.j[name[6:]] + alignment * value
+                            for name, value in self.j.items()
+                            if name.startswith("axial_")
+                        },
+                    }
                 self.history.append(dict(t=cmd.t, skill="wall", status="accepted"))
             else:
                 self.reason = "requires a fresh directed jump in flight"
@@ -206,7 +218,12 @@ class Powered(Puppet):
                 from .inversion import prepare
 
                 prepare(self, self.p["incline"])
-            return super().apply(outputs)
+            action = super().apply(outputs)
+            if self.active == "drive" and "shorten" in self.p and self.samples["imu"]["value"][2] < 0:
+                from .compact import shorten
+
+                return shorten(self, action, self.p["shorten"])
+            return action
         j = self.j
         self.power(j.get("voltage", self.p["voltage"]), j.get("kp", 80), j.get("kd", 0.75))
         if "wind" in j or "burst" in j:

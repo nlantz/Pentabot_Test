@@ -5,8 +5,9 @@ from .plant import episode
 from .learn import first
 
 
-def measure(p, key, i, observe=None, approach=False, strike=False):
+def measure(p, key, i, observe=None, approach=False, strike=False, ready=False):
     buf = []
+    poses = []
     triggered = False
     t = None
     for _, cmd, s in episode(p, key, i):
@@ -19,6 +20,8 @@ def measure(p, key, i, observe=None, approach=False, strike=False):
             t = len(buf) * 20
             direction = s.w.data.xmat[1].reshape(3, 3)[:2, :2] @ np.array(cmd.move)
             direction /= np.linalg.norm(direction)
+        if ready and not triggered and any(cmd.move):
+            poses.append(s.w.data.qpos[7:].copy())
         buf.append(s.trace.copy())
         if triggered and len(buf) * 20 >= t + 460:
             break
@@ -83,6 +86,23 @@ def measure(p, key, i, observe=None, approach=False, strike=False):
         air = r[t - 170 : t, 6].mean()
         ok = passed and speed >= 1.8 and speed <= 2.2
         score += 7 * passed - 17 * abs(speed - 2.0) - 4 * yaw - 7 * side - 2 * air
+        if ready:
+            # Score the whole approach, across the control clock,
+            # including inability to hold support between decisions.
+            period = r[t - 20 * len(poses) : t]
+            jitter = np.sqrt(np.mean(np.diff(poses, n=2, axis=0) ** 2))
+            power = period[:, 0].mean()
+            track = period[280:]
+            fast = track[:, 2:4] @ v
+            wrong = abs(track[:, 2:4] @ [-v[1], v[0]])
+            turn = abs(track[:, 4])
+            holds = (abs(fast - 2) < 0.20) & (wrong < 0.18) & (turn < 0.35) & (track[:, 6] == 0)
+            score += 5 * holds.mean() - 3 * turn.mean() - 3 * wrong.mean() - 4 * abs(fast - 2).mean()
+            score -= 3 * track[:, 6].mean() + 340 * max(0, jitter - 0.073) + 0.16 * max(0, power - 73)
+            score -= 2 * (k - t < 14) + max(0.0, 2.8 * (tilt - 0.29))
+            ok = ok and jitter <= 0.085 and power < 80
+            energy = power
+            rate = jitter
         return np.array(
             [
                 score,

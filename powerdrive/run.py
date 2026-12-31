@@ -47,6 +47,17 @@ def stride(d, p):
         xy, z = paths(g, p, v, omega)
     else:
         xy, z = paired(g, p, v, omega, g.phase, np.linalg.norm(v))
+    if "sweep_adjust" in p:
+        # Load each diagonal pair throughout the change of support.
+        near = g.spare
+        order = (np.arange(5) - near) % 5
+        period = (g.phase + 0.5 * (order % 2)) * 2 * np.pi
+        lead = g.radial @ (v / np.linalg.norm(v))
+        exchange = np.cos(period)
+        load = np.sin(period)
+        z += (p["force_sin"] * load + p["force_cos"] * exchange) * (order != 0)
+        z += lead * (p["level_sin"] * load + p["level_cos"] * exchange)
+        xy += v * (p["sweep_adjust"] * load + p["sweep_phase"] * exchange)[:, None]
     g.phase = (g.phase + 0.02 * p["freq"]) % 1
     q = g.ik(xy, z, 1 if imu[2] < 0 else -1)
     if p.get("elbows"):

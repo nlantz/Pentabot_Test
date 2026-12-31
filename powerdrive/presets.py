@@ -29,3 +29,5 @@ if __name__ == "__main__":
     for slot in ("inverse", "inverted_boost"):
         p[slot]["hold_steps"] = 1
     save("pause", p)
+    p = profile("turnover")
+    save("narrowwalk", dict(p, shorten=dict(front=0.012, back=0.012, shape=3)))

@@ -810,3 +810,54 @@ python -m powerdrive.transitions bound2 --workers 2 --count 180
 python -m powerdrive.learn twist powerdrive/recipes/twist.json --workers 3 --generations 58
 python -m powerdrive.learn scissor powerdrive/recipes/scissor.json --workers 3 --generations 96
 ```
+
+## Retain the original walking stance
+
+Engage (2,879 s) and inreach (2,540 s) were tested on 560 new
+training starts for each movement. Upright control scored 494 wall
+and 483 wall drive. Engage generations 15 and 40 achieved 482/473 and
+484/476. Inverted control scored 496, generations 25, 30 and 56 scored
+491, 491 and 502. Little evidence of a general gain. Try focusing on
+when the commanded direction is nearly aligned with a leg. Only apply
+the changed stroke on the driver's second press.
+
+In 1,990 worker seconds turnover scored 14/16 running jumps at 1.978 m/s,
+7/16 jog returns and 14/16 inverted sessions. It reached a sprint mean
+of 1.986 m/s but still failed every sustained run. Six long runs were
+unsafe, five on the second difference gate and one on power. Search
+for a smoother gait while maintaining readiness to launch. Also test
+an inverted sprint without straightening the knee first.
+
+Twist finished in 3,531 s. Over 480 randomized moving jump starts the
+inverted turnover stroke managed 453, generations 40 and 50 managed
+461 and 464. Scissor stopped at generation 80 after 1,864 s, still
+missing the smallest overlap margin by around 0.1 m. Try generation
+55 in live trials, including normal landings.
+
+Shortening the front and rear walking stance by 12 mm looked promising
+on 380 training starts (93.68% vs 91.58% in a wall diagnostic). This
+shrunk to 975 vs 967 out of 1,080 on a second sample. Over 3,943 live
+worker seconds it lost two walk directions completely, landing drive
+dropped to 2/16, session to 10/16 and wall drive to 13/16. Reject.
+Audit wall impacts after running launches without excluding any trials.
+
+```sh
+python -m powerdrive.screen bound2 engage/g0015 engage/g0040 --cases wall wall_drive --workers 3 --count 560 --start 89413
+python -m powerdrive.screen bound2 inreach/g0025 inreach/g0030 inreach/g0056 --cases inverted_wall --workers 3 --count 560 --start 89413
+python -m powerdrive.combine turnover bound2 running=weighting/g0025 inverted_turning=twist/g0030
+python -m powerdrive.evaluate turnover --workers 3 --cases running run_landing sprint run obstacle_running inverted_session
+python -m powerdrive.stance turnover --shorten --count 380 --workers 2
+python -m powerdrive.presets
+python -m powerdrive.wallstudy narrowwalk --workers 3 --count 1080
+python -m powerdrive.evaluate narrowwalk --cases walk0 walk45 walk90 walk135 walk180 walk225 walk270 walk315 arc turn walking_jump arc_jump turn_jump landing_drive wall wall_drive no_second session stop reverse change --workers 4
+python -m powerdrive.screen turnover twist/g0040 twist/g0050 --cases inverted_jump --metric moving --start 77760 --count 480 --workers 3
+python -m powerdrive.learn ready powerdrive/recipes/ready.json --workers 3 --generations 82
+python -m powerdrive.learn axial powerdrive/recipes/axial.json --workers 3 --generations 60
+python -m powerdrive.combine arched turnover high_race=elbow/g0035
+python -m powerdrive.learn upside powerdrive/recipes/upside.json --workers 3 --generations 68
+python -m powerdrive.combine rollover turnover inverted_turning=twist/g0050 inverted_mobile=inreach/g0056
+python -m powerdrive.combine fanout turnover aim=scissor/g0055
+python -m powerdrive.evaluate fanout --workers 3 --cases directional landing_drive obstacle_standing
+python -m powerdrive.evaluate rollover --workers 3 --cases inverted_session inverted_wall inverted_no_second
+python -m powerdrive.landing turnover --count 600 --workers 2
+```

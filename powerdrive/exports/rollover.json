@@ -1,0 +1,7 @@
+{
+  "parent": "turnover",
+  "parts": {
+    "inverted_turning": "twist/g0050",
+    "inverted_mobile": "inreach/g0056"
+  }
+}

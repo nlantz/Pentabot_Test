@@ -1,0 +1,7 @@
+{
+  "parent": "bound2",
+  "parts": {
+    "running": "weighting/g0025",
+    "inverted_turning": "twist/g0030"
+  }
+}

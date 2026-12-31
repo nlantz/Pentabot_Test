@@ -6,7 +6,7 @@ from .learn import first
 from mobility.check import sustained
 
 
-def measure(p, key, i):
+def measure(p, key, i, detail=False):
     traces = []
     angles = []
     t = None
@@ -66,6 +66,21 @@ def measure(p, key, i):
     safe = not bad and depth <= 6 and jerk <= 0.085 and watts <= 80
     launch = duration >= 60 and rise >= 0.01 and k - t <= 340 and progress >= 0.008 and drift <= 0.4
     passed = bool(safe and drive and launch and hold >= 160 and stable[-1])
+    if detail:
+        return [
+            bool((r[:, 24:28] > 0).any()),
+            launch,
+            drive,
+            stable[-1],
+            passed,
+            progress,
+            hold,
+            latency,
+            vx[m].mean(),
+            yaw[m].mean(),
+            lateral[m].mean(),
+            np.max(np.abs(r[landing:, 10:12])),
+        ]
     score = (
         3 * min(1, duration / 75)
         + min(1, rise / 0.012)

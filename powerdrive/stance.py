@@ -23,10 +23,24 @@ if __name__ == "__main__":
     a.add_argument("profile")
     a.add_argument("--workers", type=int, default=2)
     a.add_argument("--count", type=int, default=200)
+    a.add_argument("--shorten", action="store_true")
     args = a.parse_args()
     p = profile(args.profile)
     backend()
     with get_context("fork").Pool(args.workers) as pool:
+        if args.shorten:
+            for front, back in [
+                (0, 0),
+                (0.009, 0),
+                (0.012, 0.012),
+                (0.021, 0.021),
+                (0.027, 0.009),
+                (0.032, 0.032),
+            ]:
+                q = dict(p, shorten=dict(front=front, back=back, shape=3))
+                r = np.array(pool.map(job, [(q, "wall", i + 30998) for i in range(args.count)], 1))
+                print(front, back, *np.round(np.mean(r, axis=0), 4), flush=True)
+            raise SystemExit
         for width, height in [
             (0, 0),
             (-0.009, 0.0),

@@ -189,10 +189,17 @@ def sample(args):
             from .clearance import measure
 
             return measure(p, key, i)
-        if metrics and metrics[0] in ("takeoff", "couple", "press"):
+        if metrics and metrics[0] in ("takeoff", "couple", "press", "ready"):
             from .launch_screen import measure
 
-            return measure(p, key, i, approach=metrics[0] == "couple", strike=metrics[0] == "press")
+            return measure(
+                p,
+                key,
+                i,
+                approach=metrics[0] in ("couple", "ready"),
+                strike=metrics[0] == "press",
+                ready=metrics[0] == "ready",
+            )
         if key in ("sprint", "inverted_sprint", "run", "inverted_run", "meter", "inverted_meter"):
             from .run import measure
 
@@ -272,6 +279,19 @@ def optimize(args):
                 for idx in rng.choice(n, size=round(n * recipe["share"]), replace=False):
                     key, _ = trials[idx]
                     trials[idx] = (key, int(rng.choice(pool_indices[key])))
+            if recipe.get("axial"):
+                from .scenarios import schedule, seed_for
+                from .model import robot
+
+                spec = robot(p)
+                for idx, (key, i) in enumerate(trials):
+                    while True:
+                        fields = schedule(spec, key, seed_for("train", key, i))[2][2][2]
+                        angle = np.arctan2(*fields["move"][::-1])
+                        if np.cos(angle * 5) > 0.02:
+                            break
+                        i = int(rng.integers(100000))
+                    trials[idx] = (key, i)
             if recipe.get("short_push"):
                 from .scenarios import schedule, seed_for
                 from .model import robot
