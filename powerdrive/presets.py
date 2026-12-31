@@ -25,3 +25,7 @@ if __name__ == "__main__":
     p = profile("tempo")
     p["race"].update(freq=5.0, start_phase=2.0 / 60.0)
     save("rhythm", p)
+    p = profile("cadence")
+    for slot in ("inverse", "inverted_boost"):
+        p[slot]["hold_steps"] = 1
+    save("pause", p)

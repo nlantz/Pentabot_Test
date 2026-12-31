@@ -234,6 +234,10 @@ def optimize(args):
     pop = recipe["population"]
     count = recipe["batch"]
     keys = recipe["cases"]
+    if recipe.get("revisit"):
+        from .revisit import failures
+
+        pool_indices = failures(recipe["revisit"], keys, recipe["groups"])
 
     def candidate(x):
         q = deepcopy(p)
@@ -262,6 +266,12 @@ def optimize(args):
 
         def evaluate(xs, n):
             trials = [(keys[i % len(keys)], int(rng.integers(100000))) for i in range(n)]
+            if recipe.get("revisit"):
+                # A randomized subset of the original iid inputs revisits
+                # difficult starts. Controllers cannot see this schedule.
+                for idx in rng.choice(n, size=round(n * recipe["share"]), replace=False):
+                    key, _ = trials[idx]
+                    trials[idx] = (key, int(rng.choice(pool_indices[key])))
             if recipe.get("short_push"):
                 from .scenarios import schedule, seed_for
                 from .model import robot

@@ -27,6 +27,13 @@ def extension(d, j):
         late = np.clip((d.pushed - d.jumped - 0.19) / 0.1, -1.0, 1.0)
         length += late * j["timed"]
         align += late * j["turn_late"]
+    if push and "engage" in j:
+        # Use the commanded azimuth relative to the nearest leg and
+        # the current angular motion to set the initial foot angle.
+        direct = np.clip((d.front.max() - 0.93) / 0.07, -1.0, 1.0)
+        start = max(0.0, 1.0 - (d.time - d.pushed) / 0.06)
+        length += j["engage"] * start + j["straight"] * direct
+        align += j["square"] * direct
     reach = d.bearing * length + align * (d.bearing - d.gait.radial)
     xy = j["rest"] * d.gait.radial + gain[:, None] * reach
     if push:
@@ -41,6 +48,11 @@ def extension(d, j):
         rate = xy[:, 1] * imu[3] - xy[:, 0] * imu[4]
         down -= d.sign * (j["plane"] * slope - j["spin"] * rate)
         down -= gain * late * (j["angle_late"] + phase * j["slide_late"])
+    if push and "engage" in j:
+        imu = np.asarray(d.samples["imu"]["value"])
+        rate = xy[:, 1] * imu[3] - xy[:, 0] * imu[4]
+        down += gain * (start * j["entry"] + direct * (j["point"] + phase * j["fall"]))
+        down += d.sign * np.clip(j["level_push"] * (xy @ imu[:2]) + j["gyro_push"] * rate, -0.08, 0.08)
     if "settle" in j and not push:
         # Start opening the landing stance on the way down. The first
         # switch closure still disables reach power without a second edge.

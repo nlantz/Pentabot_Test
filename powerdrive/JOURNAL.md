@@ -718,3 +718,55 @@ python -m powerdrive.screen rhythm onbeat/g0005 onbeat/g0010 onbeat/g0020 onbeat
 python -m powerdrive.screen glider ascent/g0000 ascent/g0015 ascent/g0020 ascent/g0030 --cases wall wall_drive --count 250 --workers 3 --start 22800
 python -m powerdrive.hold cadence --count 240 --workers 2
 ```
+
+## Separate floor departure from the push
+
+Brisk ended at generation 80 (3,694 s). At 1 m/s pace2 improved mean
+speed to 0.87 m/s but still had no passes and only 140 ms of continuous
+tracking in generation 25 (1,280 s). Handoff plateaued after generation
+10, stopped at generation 30 (2,000 s). On 210 common training starts the
+onbeat g30 running recovery screen passed 162, rhythm 147 and cadence
+158. Jog returns passed 3, 3 and 69. In live validation cadence regressed
+from 13 to 7 controlled running jumps in 16, including eight brief first
+flights. In 680 training starts, 156 launches were interrupted, 120 in
+the first ten milliseconds, and 38 approaches were slow. Revert to the
+rhythm gait in bound2 and try loading each foot according to the IMU,
+encoder velocity and switch. Test the pressure change on walking jumps too.
+
+In 240 starts, one 20 ms hold before inverted extension improved the
+screen from 233 to 237 launches at either height, matching two intervals
+and beating three. Upright remained 240 throughout. Use one inverted
+interval in pause. Live validation passed 16/16 throughout the three
+stationary cases at both heights in 888 worker seconds.
+
+The unchanged 4.88 m arena matters. In 240 training attempts each,
+191 long runs contacted a wall with a foot vs no short sprints. Even
+in short sprints, the mean longest speed interval was just 273 ms, 73 ms
+with lateral and yaw constraints, 35 ms including floor support. In 136
+running obstacle approaches the forward extent already reached the
+barrier plane before the jump press. In 149 it had done so by takeoff.
+Mean approach speed was 1.07 m/s there and 1.95 on open floor. The
+directional takeoff from rest had 243 mm of gap at the press and a mean
+434 mm footprint at peak in the obstacle scene. No flights exceeded
+1 m clearance. This measures current performance only.
+
+In 250 train attempts glider passed 217 wall and 213 wall drive, ascent
+g0 passed 221 each, ascent g20 passed 219 and 220. In 1,080 paired
+diagnostic starts per orientation cadence passed the push and flight
+screen 967 times upright, 993 inverted. Upright showed just 4 body strikes
+but 60 interrupted flights and 25 short contacts. Inverted had 41
+interrupted, 22 misses and 19 short contacts. Try an entry angle and
+impedance specific to the first 20 ms of the deliberate second press.
+Train on 37% prior failed contacts and 63% unrestricted training draws.
+
+```sh
+python -m powerdrive.presets
+python -m powerdrive.evaluate pause --cases inverted_jump warm_inverted standing --high --workers 2
+python -m powerdrive.takeoffs pause --workers 2 --count 680
+python -m powerdrive.wallstudy cadence --count 1080 --workers 3
+python -m powerdrive.limits cadence --count 240 --workers 3
+python -m powerdrive.combine bound2 pause race=rhythm
+python -m powerdrive.learn weighting powerdrive/recipes/weighting.json --workers 3 --generations 64
+python -m powerdrive.learn anchor powerdrive/recipes/anchor.json --workers 3 --generations 54
+python -m powerdrive.revisit push bound2 inverted_wall wall wall_drive --workers 3 --count 1900
+```

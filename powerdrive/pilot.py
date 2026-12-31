@@ -221,6 +221,8 @@ class Powered(Puppet):
                 self.power(j["follow"], j["follow_kp"], j["follow_kd"])
             elif tick < j["prep"] and "soft" in j:
                 self.power(j["soft"])
+            elif self.active == "wall" and "engage" in j and self.time - self.pushed < 0.02 - 1e-8:
+                self.power(j["entry_speed"], j["entry_kp"], j["entry_kd"])
             elif self.active == "wall" and "kick" in j:
                 self.power(j["kick"], j.get("push_kp", j["stiff"]), j.get("push_kd", 0.65))
             elif self.active == "flight" and "return" in j:

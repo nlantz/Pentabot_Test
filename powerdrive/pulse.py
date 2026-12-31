@@ -21,6 +21,15 @@ def pressure(d, action):
     n = int(np.clip(round(p["contact_ms"]), 2, 14))
     axis = span * span + distal * distal + 0.003
     reach = (p["first"] * load + p["other"] * (1 - load)) * d.sign / axis
+    if "loading" in p:
+        # Project the current tip velocity onto gravity, including body
+        # rotation. Extend legs that are unloading before the next tick.
+        contact = np.asarray(d.samples["switches"]["value"])
+        falling = d.sign * (span * dq[:, 1] + distal * dq[:, 2] + xy[:, 0] * imu[4] - xy[:, 1] * imu[3])
+        gap = np.minimum(0.05, height.max() - height)
+        need = p["loading"] * contact + p["unload"] * np.clip(falling, -3, 3)
+        need += p["nearby"] * gap + p["moving"] * load * (contact == 0)
+        reach += d.sign * need / axis
     start = d.reference - action * d.config["slew"]
     target = start.reshape(5, 3)
     middle = target + p["lead_in"] * (q - target) + 0.001 * n * p["inherit_rate"] * dq
