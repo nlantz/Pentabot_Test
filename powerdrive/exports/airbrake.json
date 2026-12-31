@@ -1,0 +1,7 @@
+{
+  "parent": "damped",
+  "parts": {
+    "inverted_aim": "rebound/g0015",
+    "jog": "jog/g0065"
+  }
+}

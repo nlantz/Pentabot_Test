@@ -53,7 +53,7 @@ def stride(d, p):
     return d.previous.copy()
 
 
-def measure(p, key, i, pace=None):
+def measure(p, key, i, pace=None, approach=False):
     poses = []
     data = []
     scale = 1.0
@@ -127,6 +127,25 @@ def measure(p, key, i, pace=None):
             - 2 * wobble
             - loss
             - 1.4 * max(0, 4 - load)
+        )
+    if approach:
+        # Reward a fast, consistent approach throughout the run, including
+        # during the transition into steady tracking.
+        avg = np.convolve(forward, np.ones(100) / 100.0, mode="valid")[300:]
+        err = np.abs(avg - target)
+        short = np.maximum(0, err - 0.13)
+        score = (
+            6 * good[a].mean()
+            + 4 * ground[a].mean()
+            + 5 * (err < 0.18).mean()
+            - 21 * err.mean()
+            - 10 * short.max()
+            - 4 * side
+            - 4 * spin
+            - 1.1 * wobble
+            - 110 * max(0, jerk - 0.081)
+            - 0.085 * max(0, w - 75)
+            - max(0, depth - 5.4)
         )
     passed = (
         n >= 500

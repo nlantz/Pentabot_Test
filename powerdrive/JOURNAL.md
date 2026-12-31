@@ -395,3 +395,33 @@ python -m powerdrive.learn highjump powerdrive/recipes/inverse_height.json --wor
 python -m powerdrive.learn shove powerdrive/recipes/shove.json --workers 2 --generations 75
 python -m powerdrive.learn pounce powerdrive/recipes/pounce.json --workers 2 --generations 66
 ```
+
+## Braking transfer and recovery
+
+Live validation of damped used 1,218 worker seconds and improved running
+jumps to 7/16, wall and wall drive to 16/16 each. The 9 running failures
+included 4 approaches below 1.8 m/s and 6 broken departures, overlapping.
+Walking and arc jumps dropped to 12 and 11. All nine missed landings
+had body contact. Continue to improve reach and opening together and
+test fast approach consistency on runs. The unmodified, high upright
+standing stroke also poses a problem for short intervals between inputs.
+The full balanced session passed only 7/16 despite good drive tracking.
+A typical flight lasts 0.88 s before settling, incompatible with a stable
+return in 0.92 s. Test quicker returns to support with randomly timed
+training requests of 0.82 to 1.14 s. Keep both vertical options available.
+
+Jog stopped at generation 67 (2,330 s), rebound at 24 (2,031 s).
+Rebound generation 15 helped. Airbrake scored 16/16 each for inverted
+landing drive and inverted directional jumps at 0.314 m mean rise.
+Jog generation 65 did not restore stable drive at 0.6 m/s following
+a jump or sustained tracking at 1 m/s (0/16 each). This validation
+used 613 worker seconds. Continue investigating contact continuity.
+
+```sh
+python -m powerdrive.combine airbrake damped inverted_aim=rebound/g0015 jog=jog/g0065
+python -m powerdrive.evaluate airbrake --cases inverted_landing inverted_directional run_landing meter analog --workers 2
+python -m powerdrive.learn launchrun powerdrive/recipes/launchrun.json --workers 2 --generations 60
+python -m powerdrive.learn speed powerdrive/recipes/speed.json --workers 2 --generations 96
+python -m powerdrive.learn hop powerdrive/recipes/hop.json --workers 2 --generations 48
+python -m powerdrive.learn flip powerdrive/recipes/flip.json --workers 2 --generations 48
+```
