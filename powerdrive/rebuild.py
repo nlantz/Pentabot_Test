@@ -33,7 +33,7 @@ RECIPES = {"aim1": "aim", "highjump": "inverse_height"}
 
 def modules(target):
     for slot, (search, gen) in SOURCES.items():
-        if slot == "inverted_mobile" and target[slot] != profile("turnover")[slot]:
+        if slot == "inverted_mobile" and target[slot]["burst"] != profile("turnover")[slot]["burst"]:
             search, gen = "swivel", 20
         if slot == "race" and "match" in target[slot]:
             search, gen = "smooth", 15
@@ -50,13 +50,18 @@ def modules(target):
 def reproduce(name, workers, mode):
     goal = profile(name)
     result = dict(policy="pulse", voltage=13, watts=7500)
+    selectors = {
+        slot: goal[slot]["begin_options"]
+        for slot in ("mobile", "inverted_mobile")
+        if "begin_options" in goal[slot]
+    }
 
     if "change" in goal:
         tau, stroke, spring, lead, acc = {
             "veer": (0.21, 0.22, 0.32, 0.68, 0.12),
             "veer2": (0.28, 0.36, 0.45, 0.83, 0.24),
             "veer3": (0.39, 0.45, 0.38, 0.63, 0.1),
-        }[name]
+        }["veer2" if selectors else name]
         result["change"] = dict(decay=tau, stroke=stroke, spring=spring, advance=lead, smooth_turn=acc)
     if "limiter" in goal:
         tau, start, amount = {
@@ -88,6 +93,21 @@ def reproduce(name, workers, mode):
                 str(workers),
             )
         execute("learn", search, recipe, "--generations", str(gen + 1), "--workers", str(workers))
+        if slot in selectors:
+            inverted = slot == "inverted_mobile"
+            count, flag = ("2200", "--inverted") if inverted else ("3200", "--first")
+            selector = selectors[slot]
+            execute("pairing", flag, "--count", count, "--workers", str(workers))
+            if mode == "plan":
+                execute(
+                    "pushfit",
+                    "under" if inverted else ("free" if not selector["margin"] else "poised"),
+                    flag,
+                    "--count",
+                    count,
+                    "--margin",
+                    str(selector["margin"]),
+                )
         if mode == "plan":
             continue
         folder = Path("runs/powerdrive/search") / search
@@ -99,6 +119,15 @@ def reproduce(name, workers, mode):
         part = json.loads((folder / f"g{gen:04d}.json").read_text())[r["section"]]
         if slot in ("inverse", "inverted_boost"):
             part["hold_steps"] = 1
+        if slot in selectors:
+            import torch
+            from .pushfit import train
+
+            torch.set_num_threads(1)
+            network = train("veer2", int(count), 99523, True, inverted)
+            part.update(
+                hip_feed=0.0, knee_feed=0.0, begin_options=dict(network, margin=selector["margin"])
+            )
         if slot == "race":
             if search == "speed":
                 part.update(freq=5.0, start_phase=2.0 / 60.0)

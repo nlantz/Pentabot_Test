@@ -1005,3 +1005,65 @@ python -m powerdrive.screen drive100 drive96 relief relief2 relief3 --cases runn
 python -m powerdrive.evaluate veer veer2 veer3 --workers 4 --cases run_change run_reverse throttle fast_arc running run_landing run
 python -m powerdrive.evaluate relief3 --split train --cases running run_landing sprint run --count 92 --workers 4
 ```
+
+## Turns at speed and continuous driving
+
+The encoder limiter in relief3 cut unsafe straight runs to 2/92 training
+starts from 33/92 in drive100. The price was a fall from 75 to 69
+successful running jumps at 1.990 m/s. There were 32 successful driven
+returns. This comparison cost 1,451 worker seconds for relief3.
+On sharp heading changes I tried shortening the stride and reducing
+stiffness during the change. In validation veer, veer2 and veer3 cost
+623, 621 and 429 worker seconds. All three retained 14/16 running jumps
+and 6/16 driven returns. None passed a full run or fast reversal.
+Veer2 took unsafe high-speed direction changes from 3/16 to 0/16.
+Veer3 still had two. Keep veer2 for the full comparison.
+
+Veer2 used 9,007 worker seconds over all 1,296 validation trials including
+both standing settings. No unsafe or unauthorized actions. The 1 m/s
+test improved to 0.866 m/s on average, still below sustained tracking.
+Running jumps approached at 1.975 m/s. The high jump cleared 1.019 m
+upright and 1.045 m inverted on average. All three wall push tests
+passed 16/16, though the longer comparisons suggest lower reliability.
+Continuous keyboard sessions of 77.62 and 78.48 simulated seconds each
+included 33 jump presses, 24 launches, nine secondary requests, 18
+cancels and six braces. Both ended in drive. These additional sequences
+check dispatch and include bad timings. They earn no benchmark credit.
+
+## Can a learned selector rescue missed wall pushes?
+
+I trained five small neural networks on paired outcomes. Every variant
+runs from the original floor start. Inputs are current encoders,
+switches, IMU, elapsed time and requested bearing. Order the five legs
+around the nearest one and reflect left and right. The driver still
+determines whether and when to request the second push.
+
+Seven extensions at the second press gave 2,151 successes in 2,399
+eligible training starts with the base extension and 2,198 if we could
+choose with hindsight. One start never reached the second decision.
+Collection took 1,350 seconds and fitting 20.65 seconds. On 480
+training starts held back from the first fit, touch achieved 429
+with a 0.025 margin in favor of the base and 431 at zero margin.
+The base scored 431. There were two body strikes versus one. Reject.
+
+Choosing the launch earlier leaves more control over the flight.
+Eight first-press variants on 3,200 mixed wall, walking and arc jumps
+cost 1,301 seconds to collect and 27.78 to fit. Base scored 2,876
+and hindsight scored 3,075. On the 640 training starts kept out of
+the first fit, base scored 574, poised scored 583 and free with
+zero margin scored 587. Hindsight scored 615. Refit on all training
+examples and check new starts for regression. Repeat with inverted
+strokes using a separate training population.
+
+```sh
+python -m powerdrive.evaluate veer2 --workers 6 --high
+python -m powerdrive.endurance --profile veer2 --cycles 18
+python -m powerdrive.pairing --count 2400 --workers 5
+python -m powerdrive.pushfit touch --count 2400
+python -m powerdrive.pairing --first --count 3200 --workers 6
+python -m powerdrive.pushfit poised --first --count 3200
+python -m powerdrive.pushfit free --first --count 3200 --margin 0
+python -m powerdrive.evaluate poised --high --workers 5
+python -m powerdrive.screen veer2 poised free --workers 4 --start 30640 --count 650 --cases wall wall_drive arc_jump walking_jump
+python -m powerdrive.pairing --inverted --count 2200 --workers 3
+```

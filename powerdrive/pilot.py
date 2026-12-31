@@ -109,6 +109,10 @@ class Powered(Puppet):
                     from .experts import choose
 
                     self.j = choose(self, self.p["experts"])
+            if "begin_options" in self.j:
+                from .wallnet import apply
+
+                self.j = apply(self, self.j["begin_options"])
             self.maneuver = True
             self.touched = False
             self.base = self.reference.copy()
@@ -167,6 +171,10 @@ class Powered(Puppet):
                             if name.startswith("axial_")
                         },
                     }
+                if "push_options" in self.j:
+                    from .wallnet import apply
+
+                    self.j = apply(self, self.j["push_options"])
                 self.history.append(dict(t=cmd.t, skill="wall", status="accepted"))
             else:
                 self.reason = "requires a fresh directed jump in flight"

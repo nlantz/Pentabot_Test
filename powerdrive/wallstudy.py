@@ -9,13 +9,15 @@ from .learn import first, wall_stats
 
 
 def measure(job):
-    p, key, i = job
+    p, key, i, *observer = job
     trace = []
     pushes = []
     presses = []
     for _, c, sim in episode(p, key, i):
         if c.jump:
             presses.append(len(trace) * 20)
+            if len(presses) == 2 and observer and sim.d.pushed == c.t:
+                observer[0](sim.d)
             if len(presses) == 1:
                 before = np.vstack(trace)
                 sensed = sum(sim.d.samples["switches"]["value"])
