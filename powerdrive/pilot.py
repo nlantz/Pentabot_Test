@@ -138,8 +138,13 @@ class Powered(Puppet):
         return np.empty(0)
 
     def apply(self, outputs):
+        self.path = None
         if not self.maneuver:
-            if self.active == "drive" and "race" in self.p and np.linalg.norm(self.input.move) > 0.52:
+            if (
+                self.active == "drive"
+                and "race" in self.p
+                and np.linalg.norm(self.input.move) > self.p.get("race_above", 0.52)
+            ):
                 from .run import stride
 
                 if (
@@ -186,6 +191,8 @@ class Powered(Puppet):
 
     def joint_change(self, action, driving):
         change = super().joint_change(action, driving)
+        if self.path is not None:
+            return self.path * self.scale
         if self.maneuver and self.active == "launch" and "burst" in self.j:
             k = round((self.time - self.jumped) / 0.02) - self.j["prep"]
             if k == 0 or ("coast" in self.j and k in (1, 2)):

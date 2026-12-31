@@ -173,6 +173,10 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i, *metrics = args
     try:
+        if metrics and metrics[0] == "recovery":
+            from .recovery import measure
+
+            return measure(p, key, i)
         if metrics and metrics[0] == "clearance":
             from .clearance import measure
 

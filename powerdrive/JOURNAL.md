@@ -304,3 +304,34 @@ python -m powerdrive.failures balanced --count 450 --workers 3
 python -m powerdrive.learn release powerdrive/recipes/release.json --workers 2 --generations 82
 python -m powerdrive.learn release_inverse powerdrive/recipes/release_inverse.json --workers 2 --generations 82
 ```
+
+## Drive recovery
+
+Balanced took 1,882 worker seconds. Wall, wall drive and inverted wall
+each passed 15/16. All 80 negative dispatch and cancellation tests passed.
+Walking jump passed 15, arc 14, running 3, and driving after running
+jump 0. In the last category the requested landing speed is 0.60 m/s.
+Test the original gait through 0.75 m/s with the same takeoff. Cruise is
+balanced with race_above set to 0.75. It reduced trial mean power from
+52.9 to 44.7 W but passed 0/16 and only 2/16 analog tests in 256 worker
+seconds. This handoff alone is insufficient. For subsequent training
+measure the longest stable tracking window, its onset after touchdown
+and the return to steady motion, along with the flight and safety costs.
+The recovery training log replaces energy with mean watts, stable with
+drive, and the wall columns with stable duration ms, onset ms and final
+stability. Inverted landing failures were at 462, 484 and 534 ms versus
+the 450 ms gate. Test modest changes in voltage and posture.
+
+```sh
+python -m powerdrive.evaluate cruise --cases run_landing analog --workers 1
+python -m powerdrive.learn springback powerdrive/recipes/springback.json --workers 2 --generations 44
+python -m powerdrive.learn roll powerdrive/recipes/roll.json --workers 2 --generations 88
+```
+
+Elbow stopped at generation 52 (1,461 s with two workers). Generation
+50 averaged 1.76 m/s, but yaw error was 0.95 rad/s and support plus
+tracking lasted only 13 ms. Try rolling the foot down gradually with
+a time-continuous foot path, four staggered supports and open-loop
+damping and inertia compensation on each millisecond of the 50 Hz
+commands. No new observations. Limit each reference increment before
+integration and test against the live servo.

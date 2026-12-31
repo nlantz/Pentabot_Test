@@ -19,6 +19,7 @@ def main():
     a.add_argument("--cases", nargs="+", required=True)
     a.add_argument("--count", type=int, default=100)
     a.add_argument("--start", type=int, default=81000)
+    a.add_argument("--metric", default=None)
     a.add_argument("--workers", type=int, default=2)
     cli = a.parse_args()
     backend()
@@ -30,10 +31,12 @@ def main():
             else:
                 p = profile(name)
             for key in cli.cases:
-                f = ROOT / "screen" / name / f"{key}-{cli.start}-{cli.count}.json"
+                f = ROOT / "screen" / name / f"{key}-{cli.start}-{cli.count}{cli.metric or ''}.json"
                 if not f.exists():
                     start = monotonic()
-                    data = pool.map(sample, [(p, key, cli.start + i) for i in range(cli.count)], 1)
+                    data = pool.map(
+                        sample, [(p, key, cli.start + i, cli.metric) for i in range(cli.count)], 1
+                    )
                     info = dict(
                         name=name,
                         profile=p,

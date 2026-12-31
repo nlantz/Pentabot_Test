@@ -31,6 +31,10 @@ def stride(d, p):
     d.rate += p["smooth"] * (error - d.rate)
     d.error = np.clip(0.95 * d.error + p["ki"] * error, -0.5, 0.5)
     omega = p["gyro"] * d.rate + d.error + g.velocity[2]
+    if "catch_up" in p:
+        from .rolling import roll
+
+        return roll(d, p, v, omega, 1 if imu[2] < 0 else -1)
     if "orbit" in p:
         from .orbit import paths
 
@@ -89,6 +93,15 @@ def measure(p, key, i):
         )
         score += 6 * good[a].mean() + 0.025 * min(500, n) - 2 * missing
         score -= 0.049 * max(0, w - 74) + 85 * max(0, jerk - 0.08) + 0.7 * max(0, depth - 5.5)
+    if "catch_up" in p["race"]:
+        score += (
+            7 * ground[a].mean()
+            + 3 * good[a].mean()
+            - 4 * np.abs(r[a, 14]).mean()
+            - 1.2 * wobble
+            - 2 * spin
+        )
+        score -= 35 * max(0, jerk - 0.08) + 0.04 * max(0, w - 75)
     passed = (
         n >= 500
         and abs(mean - target) <= 0.2
