@@ -494,3 +494,30 @@ python -m powerdrive.evaluate switchback --cases inverted_wall inverted_no_secon
 python -m powerdrive.learn inverted_finish powerdrive/recipes/inverted_finish.json --workers 3 --generations 72
 python -m powerdrive.learn plane powerdrive/recipes/plane.json --workers 2 --generations 92
 ```
+
+## Load at the press
+
+Switchback used 1,352 worker seconds. Inverted wall passed 15/16, wall
+16/16 and wall drive 14/16. In the larger inverted wall screen
+soften generation 20 reached 223/240 compared with 146/200 on the
+previous release. Stopped soften after generation 41 (1,755 s).
+Switchback sprint averaged 1.976 m/s, mean absolute error 0.045 m/s,
+lateral 0.080 m/s, yaw error 0.340 rad/s, wobble 0.970 rad/s and slip
+0.095 m/s. Tracking lasted 37 ms. Running approaches averaged 1.975
+m/s with 15/16 above 1.8 m/s. Only ten took off cleanly and nine passed.
+No trial passed the return to drive at a jog.
+
+An audit on 600 running approaches found 32 below speed, 172 brief
+departures and 151 of those within 25 ms. Help load the feet at the
+press using the encoder-derived foot height and vertical velocity,
+including rotation estimated by the gyro. Also train rapid vertical
+jumps from spins, walks and arcs with randomized lead times for
+the mixed sessions. Clear stale inverted foot velocity history on
+return to walking in that branch.
+
+```sh
+python -m powerdrive.takeoffs switchback --count 600 --workers 3
+python -m powerdrive.learn capture powerdrive/recipes/capture.json --workers 3 --generations 70
+python -m powerdrive.learn backjump powerdrive/recipes/backjump.json --workers 2 --generations 52
+python -m powerdrive.learn stepjump powerdrive/recipes/stepjump.json --workers 2 --generations 52
+```

@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#first-drive"><b>First drive</b></a> &nbsp; · &nbsp;
+  <a href="powerdrive/README.md">Powered jumps</a> &nbsp; · &nbsp;
   <a href="#ubuntu-setup">Install</a> &nbsp; · &nbsp;
   <a href="mobility/MATRIX.md">Results</a> &nbsp; · &nbsp;
   <a href="mobility/replays">Replays</a> &nbsp; · &nbsp;
@@ -21,6 +22,12 @@ The [banner](docs/banner.py) follows a recorded keyboard drive. Each pose
 comes from a fresh physics simulation checked against the recording.
 
 ## First drive
+
+**Try the powered pilot** with `./drive-powered`. It starts at walking
+speed. H selects a quick or high standing jump and 4 requests 2 m/s.
+See the [powered experiment](powerdrive/README.md) for its limits.
+
+### Stock pilot
 
 After [setup](#ubuntu-setup), run this from the repository root.
 

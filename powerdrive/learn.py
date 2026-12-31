@@ -173,10 +173,10 @@ def wall_stats(r, floor, push):
 def sample(args):
     p, key, i, *metrics = args
     try:
-        if metrics and metrics[0] == "tempo":
+        if metrics and metrics[0] in ("tempo", "moving"):
             from .tempo import measure
 
-            return measure(p, key, i)
+            return measure(p, key, i, metrics[0] == "moving")
         if metrics and metrics[0] == "recovery":
             from .recovery import measure
 

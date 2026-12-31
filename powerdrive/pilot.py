@@ -82,6 +82,8 @@ class Powered(Puppet):
                 if self.p.get("turning") == "drive10":
                     return obs
                 self.j = self.p.get("turning", self.j)
+            if not any(self.bearing) and self.inverted and np.linalg.norm(self.gait.velocity) > 0.07:
+                self.j = self.p.get("inverted_turning", self.j)
             if self.motion > 0.075 and any(self.bearing):
                 self.j = self.p.get("inverted_mobile" if self.inverted else "mobile", self.j)
             elif any(self.bearing):
@@ -134,6 +136,8 @@ class Powered(Puppet):
             self.maneuver = False
             self.gait.velocity.fill(0)
             self.gait.prev = None
+            if self.inverted and "inverted_turning" in self.p and hasattr(self.gait, "last_high"):
+                del self.gait.last_high
             self.gait.bias = 0.0
             self.gait.phase = 0.0
             self.active = "drive"

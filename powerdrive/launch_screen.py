@@ -60,6 +60,9 @@ def measure(p, key, i, observe=None):
             - 3 * max(0, rise - 0.3)
             - 0.04 * max(0, energy - 90)
         )
+    if "catch_velocity" in p.get("running", {}) and key in ("running", "run_landing"):
+        score += 4 * min(1, max(0, k - t) / 37) - 2 * max(0, k - t - 56) / 10
+        score -= 0.5 * rate + 1.5 * tilt + 12 * max(0, 0.15 - travel)
     passed = z - k >= 60 and rise > 0.012 and k - t <= 160 and depth <= 6
     return np.array(
         [

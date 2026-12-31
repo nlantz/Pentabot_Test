@@ -6,12 +6,12 @@ from .learn import first
 from mobility.check import sustained
 
 
-def measure(p, key, i):
+def measure(p, key, i, moving=False):
     delay = np.random.default_rng(i + 7354724).integers(41, 58)
     tr = []
     angles = []
     t = None
-    for name, c, s in episode(p, key, i):
+    for name, c, s in episode(p, key, i, lead_in=moving):
         if c.jump:
             t = len(tr)
         tr.append(s.trace.copy())

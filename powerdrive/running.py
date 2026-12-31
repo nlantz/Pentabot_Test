@@ -37,4 +37,24 @@ def extend(d, j, ref, k, amount):
     )
     q[:, 1] += j["bias_p"] * d.sign * gain
     q[:, 2] -= j["bias_k"] * d.sign * gain
+    if k == 0 and "catch_velocity" in j:
+        # Relative height and velocity are available without a root
+        # position or global velocity. Correct the load on each leg
+        # before the upcoming extension. Include the base rotation.
+        enc, rate = np.asarray(d.samples["encoders"]["value"]).reshape(2, 5, 3)
+        pitch = enc[:, 1]
+        joint = pitch + enc[:, 2]
+        imu = np.asarray(d.samples["imu"]["value"])
+        radius = 0.15 * (np.cos(pitch) + np.cos(joint))
+        shank = 0.15 * np.cos(joint)
+        dz = radius * rate[:, 1] + shank * rate[:, 2]
+        dz = dz * d.sign + d.sign * (xy[:, 0] * imu[4] - xy[:, 1] * imu[3])
+        contact = np.asarray(d.samples["switches"]["value"])
+        adjust = j["catch_velocity"] * np.clip(dz, -2, 2) + j["gap"] * gap
+        adjust += j["support"] * contact + j["weight"] * d.loaded
+        adjust += j["up"] * max(0, -dz.mean())
+        coeff = adjust * d.sign / (radius**2 + shank**2 + 0.003)
+        q[:, 1] += coeff * radius
+        q[:, 2] += coeff * shank
+        q[:, 0] += j["yaw_follow"] * rate[:, 0]
     return (q + j["carry"] * (1.0 - k) * (d.launch_q - ref)).ravel()

@@ -95,9 +95,19 @@ def cached(scene, voltage, watts):
     return Plant(dict(watts=watts, voltage=voltage), scene)
 
 
-def episode(p, key, i, move_scale=1.0):
+def episode(p, key, i, move_scale=1.0, lead_in=False):
     seed = seed_for("train", key, i)
     scene, spawn, parts = schedule(robot(p), key, seed)
+    if lead_in:
+        # Training only. Undirected presses immediately after a randomized
+        # driver input including curves and spins.
+        rng = np.random.default_rng(seed + 23235)
+        mode = int(rng.integers(3))
+        angle = rng.uniform(-np.pi, np.pi)
+        speed = rng.uniform(0.15, 0.39) if mode != 0 else 0.0
+        yaw = float(rng.choice([-1.0, 1.0]) * rng.uniform(0.62, 1.0)) if mode != 1 else 0.0
+        v = 0.5 * speed * np.array([np.cos(angle), np.sin(angle)])
+        parts.insert(1, ("drive", int(rng.integers(24, 79)), dict(move=v, yaw=yaw)))
     sim = cached(scene, p.get("voltage", 1), p["watts"])
     sim.reset(
         p,
