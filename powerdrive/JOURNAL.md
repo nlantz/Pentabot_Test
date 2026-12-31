@@ -8,8 +8,9 @@ overdrive setting here would say nothing about safe real hardware operation.
 ## Protocol
 
 The user authorized higher power limits, a 2 m/s run target and deferral
-of corner climbing. I interpret power limits to include raising voltage
-and current limits in a separate simulation profile. Stock tests use the
+of corner climbing. The user subsequently confirmed that this includes
+higher motor torque, speed and supply power in a separate profile.
+Stock tests use the
 unmodified 2.5 Nm, 6 rad/s servos. A voltage factor v multiplies both
 intercepts of that same torque-speed envelope by v and stall loss by v².
 The servo reference can slew at that no-load speed. Requested voltage
@@ -1280,3 +1281,50 @@ python -m powerdrive.diagnose
 python -m powerdrive.evidence --verify
 python -m docs.jumps
 ```
+
+## Independent rebuild
+
+I exported committed files with `git archive` outside the working tree and
+ran the pinned environment against that export. Both manifests passed.
+The 17 powered tests passed without local score or training caches.
+The high upright jump, upright wall miss, inverted wall success and
+running jump replay matched in the clean export.
+
+For a second check I generated the training plan and reran selected
+searches from their published parents in the export. The jump modules
+matched. The directional checkpoint initially failed a byte comparison.
+Its only difference was a retired top-level tracking_screen flag. The
+selected joint parameters matched exactly. The inverted selector also
+matched after regenerating all 2,200 paired starts with seven alternatives
+each (712 s) and refitting (19.5 s). The sprint controller matched after
+the documented cadence and stride adjustment. These checks reproduce
+the selected modules from their parents. The wider exploratory
+search history is recorded above.
+
+| Search | Generation | Elapsed seconds in clean export |
+|---|---:|---:|
+| hop | 15 | 120 |
+| altitude | 20 | 191 |
+| ascent | 20 | 717 |
+| inverted_finish | 25 | 743 |
+| weighting | 25 | 232 |
+| aim1 | 20 | 91 |
+| flip | 47 | 184 |
+| highjump | 75 | 405 |
+| stepjump | 15 | 164 |
+| rebound | 15 | 193 |
+| twist | 50 | 691 |
+| speed | 50 | 344 |
+| pace2 | 25 | 186 |
+| brisk | 50 | 319 |
+
+The first four rows used five local workers. The selector collection,
+weighting and aim1 used seven. The remaining searches used eight.
+In total 14 of 16 component searches were retrained in the export,
+including every jump and the sprint gait. For march and incline I used
+the previously saved optimizer checkpoints. I did not rerun those two
+searches from scratch. The final rebuild check used those two saved
+results with the fourteen regenerated ones and the refitted selector.
+At 16:18 UTC on December 31 the assembled hash matched the published
+under15 profile exactly. Evaluation, all additional checks and training
+ran locally. No measurements from the final set entered optimization.

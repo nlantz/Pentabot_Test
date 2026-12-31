@@ -152,10 +152,10 @@ world position. The choice cannot initiate a maneuver.
 | Winding loss at stall per joint | 6 W | 1,014 W |
 | Allowed trial mean | 80 W | 80 W |
 
-I interpreted permission to raise power as permission to raise the
-simulated supply, voltage and current limits. The torque and speed
-intercepts scale together up to 13×. Winding loss at a given torque
-stays the same. The controller requests less authority during most
+The separate experimental profile raises the simulated supply, torque
+and speed limits. The torque and speed intercepts scale together up to
+13×. Winding loss at a given torque stays the same.
+The controller requests less authority during most
 movements. The [original configuration](../mobility/v1/robot.json)
 and its results are separate. A larger shared supply alone had little
 effect in [early testing](JOURNAL.md#supply-versus-motor-power).
@@ -216,3 +216,8 @@ Lato Black. The recorded traces compare against a fresh simulation at
 each control tick. Regenerating replays can change timing metadata.
 Treat the final population as published test data. Reserve new starts
 before evaluating any further controller changes.
+
+The [clean rebuild check](JOURNAL.md#independent-rebuild) regenerated
+14 of 16 selected searches, including every jump, and refitted the
+inverted selector. It reused the saved march and incline checkpoints.
+The assembled profile matched the locked hash exactly.
