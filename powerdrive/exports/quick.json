@@ -1,0 +1,7 @@
+{
+  "parent": "comet",
+  "parts": {
+    "jump": "hop/g0045",
+    "inverse": "flip/g0047"
+  }
+}

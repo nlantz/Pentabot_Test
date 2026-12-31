@@ -425,3 +425,44 @@ python -m powerdrive.learn speed powerdrive/recipes/speed.json --workers 2 --gen
 python -m powerdrive.learn hop powerdrive/recipes/hop.json --workers 2 --generations 48
 python -m powerdrive.learn flip powerdrive/recipes/flip.json --workers 2 --generations 48
 ```
+
+## Comet
+
+Full balanced validation took 13,748 worker seconds. All eight walking
+headings, slow transitions, turn and negative-action cases passed every
+trial. Inverted session scored zero, upright 7/16. The two starts where
+high jumps are useful and the two starts where jumping quickly matters
+are tested with exactly the same controller and timing rules throughout.
+
+Highjump finished at generation 84 (3,098 s on two workers). Generation
+75 reached 1.046 m peak low point during training. Speed stopped at
+generation 54 after 2,935 s, with generation 50 averaging 1.994 m/s but
+only 43 ms of sustained tracking. Pounce stopped after 31 generations
+(3,900 s). Shove stopped at generation 69 (3,663 s) after scoring at most
+90/180 on full wall pushes at checkpoints 10, 25, 40 and 45 despite clean
+initial departures. Keep the previous inverted technique and test
+resisting the change in velocity during release instead.
+
+Comet validation used 2,595 worker seconds. Upright standing passed
+16/16 and averaged 1.019 m peak clearance. Inverted standing passed
+15/16 and delayed inverted standing 16/16 with peaks near 1.046 m.
+Running passed 10/16, walking and arc jumps 16/16 each, wall 16/16
+and wall drive 14/16. All 16 attempts to drive after a running jump
+failed. The sprint averaged 1.934 m/s but failed the sustained test.
+On 300 train-only wall approaches, 284 took off cleanly, 298 loaded
+the feet on the wall, 292 met the work threshold, and 269 passed the
+combined audit. On inverted approaches the counts were 246, 295, 289
+and 228. Improve late push timing and loading before touchdown.
+Hop and flip finished at generation 47 in 1,039 and 1,585 s respectively.
+
+```sh
+python -m powerdrive.combine comet balanced inverse=highjump/g0075 jump=altitude/g0020 inverted_aim=rebound/g0015 race=speed/g0035 running=launchrun/g0000 mobile=pounce/g0020
+python -m powerdrive.evaluate comet --workers 2 --cases inverted_jump warm_inverted standing running wall wall_drive walking_jump arc_jump sprint run_landing inverted_run no_second early late cancel
+python -m powerdrive.audit comet --count 300 --workers 2 --key wall
+python -m powerdrive.audit comet --count 300 --workers 2 --key inverted_wall
+python -m powerdrive.combine quick comet jump=hop/g0045 inverse=flip/g0047
+python -m powerdrive.evaluate quick --workers 2 --cases standing inverted_jump warm_inverted session inverted_session cancel
+python -m powerdrive.learn soften powerdrive/recipes/soften.json --workers 3 --generations 64
+python -m powerdrive.learn finish powerdrive/recipes/finish.json --workers 2 --generations 65
+python -m powerdrive.learn jog2 powerdrive/recipes/jog2.json --workers 2 --generations 109
+```

@@ -1,0 +1,11 @@
+{
+  "parent": "balanced",
+  "parts": {
+    "inverse": "highjump/g0075",
+    "jump": "altitude/g0020",
+    "inverted_aim": "rebound/g0015",
+    "race": "speed/g0035",
+    "running": "launchrun/g0000",
+    "mobile": "pounce/g0020"
+  }
+}
