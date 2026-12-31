@@ -19,7 +19,11 @@ class PoweredWindow(SpiderWindow):
 
     def keyPressEvent(self, event):
         presets = {Qt.Key_1: 0.12, Qt.Key_2: 0.30, Qt.Key_3: 1.0, Qt.Key_4: SPEED}
-        if event.key() in presets:
+        d = self.game.driver
+        if event.key() == Qt.Key_H and "boost" in getattr(d, "p", {}):
+            if not event.isAutoRepeat():
+                d.set_height(not d.high)
+        elif event.key() in presets:
             self.keyboard.factor = presets[event.key()] / SPEED
         elif event.key() in (Qt.Key_Minus, Qt.Key_Plus, Qt.Key_Equal):
             change = -0.05 if event.key() == Qt.Key_Minus else 0.05
@@ -38,6 +42,10 @@ class PoweredWindow(SpiderWindow):
         self.hud.setText(
             self.hud.text().replace(f"Requested {v:.2f} m/s", f"Requested {v*SPEED:.2f} m/s")
         )
+        d = self.game.driver
+        if "boost" in getattr(d, "p", {}):
+            mode = "HIGH" if d.high else "QUICK"
+            self.hud.setText(self.hud.text() + f"   ·   H standing jump {mode}")
         if not self.reader.pad:
             speed = getattr(self.keyboard, "factor", 0.30 / SPEED) * SPEED
             self.hints.setText(
@@ -48,7 +56,7 @@ class PoweredWindow(SpiderWindow):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("profile", nargs="?", default="balanced")
+    parser.add_argument("profile", nargs="?", default="selectjump")
     parser.add_argument("--scene", choices=["empty", "obstacle"], default="empty")
     parser.add_argument("--inverted", action="store_true")
     parser.add_argument("--replay", type=Path)

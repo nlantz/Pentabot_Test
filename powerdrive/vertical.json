@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "control": "H selects high or quick for the next undirected standing jump. No automatic choice. Default quick. This setting changes neither running, directed, wall, nor moving turn launches.",
+  "scoring": "Keep all 78 original powered tests and the original seeds in the default mode. Additionally repeat the three standing jump tests with high selected. Report each separately, with the same gates, plus first-flight clearance >= 1 m.",
+  "cases": ["standing", "inverted_jump", "warm_inverted"],
+  "trials": 100,
+  "success_min": 0.95,
+  "clearance": 1.0
+}

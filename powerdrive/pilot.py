@@ -14,6 +14,15 @@ class Powered(Puppet):
         self.bus_cfg = w.bus.cfg
         self.maneuver = False
         self.power(1)
+        self.high = p.get("high_default", False)
+
+    def set_height(self, high):
+        if not {"boost", "inverted_boost"} <= self.p.keys():
+            raise ValueError("This profile has one jump height")
+        self.high = bool(high)
+        self.history.append(
+            dict(t=self.last_time, skill="jump_height", status="high" if self.high else "quick")
+        )
 
     def power(self, v, kp=35, kd=0.65):
         if not 1 <= v <= self.p["voltage"]:
@@ -77,6 +86,8 @@ class Powered(Puppet):
                 self.j = self.p.get("inverted_mobile" if self.inverted else "mobile", self.j)
             elif any(self.bearing):
                 self.j = self.p.get("inverted_aim" if self.inverted else "aim", self.j)
+            if self.high and not any(self.bearing) and np.linalg.norm(self.gait.velocity) <= 0.07:
+                self.j = self.p["inverted_boost" if self.inverted else "boost"]
             if sprint:
                 self.j = self.p["running"]
                 if "experts" in self.p:

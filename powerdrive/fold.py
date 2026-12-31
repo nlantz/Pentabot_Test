@@ -16,10 +16,20 @@ def tuck(d, j):
     angle = -np.arctan2(fore, abs(side)) * np.sign(side) * j["fold"]
     sweep = j["back"] * np.tanh((age - j["swing_at"]) / j["width"])
     angle += sweep * np.sign(side)
-    angle = np.clip(angle, -1.47, 1.47)
+    if "level_tuck" in j:
+        # Choose a side even when the command is exactly radial.
+        angle = np.where(abs(side) < 1e-9, -fore * 1.5 * j["fold"] + sweep, angle)
+        angle = np.clip(angle, -1.545, 1.545)
+    else:
+        angle = np.clip(angle, -1.47, 1.47)
     normal = np.cos(angle[:, None]) * g.radial + np.sin(angle[:, None]) * g.tangent
     xy = g.mount * g.radial + (j["spread"] - g.mount) * normal
     height = j["tuck_depth"] - fore * j["elevate"]
+    if "level_tuck" in j:
+        # A horizontal plane expressed in the body frame, from the IMU.
+        # Limit the correction while the launch is still rotating.
+        down = np.asarray(d.samples["imu"]["value"][:3])
+        height -= j["level_tuck"] * np.clip(xy @ down[:2], -0.105, 0.105)
     body = d.pose(xy, height)
     straight = d.pose(
         j["rest"] * g.radial + j["reach"] * np.maximum(fore, 0)[:, None] * v,

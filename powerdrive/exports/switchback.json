@@ -1,0 +1,9 @@
+{
+  "parent": "quick",
+  "parts": {
+    "inverted_mobile": "soften/g0020",
+    "mobile": "finish/g0005",
+    "race": "speed/g0050",
+    "jog": "jog2/g0015"
+  }
+}

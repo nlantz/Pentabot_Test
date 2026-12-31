@@ -65,6 +65,27 @@ def measure(p, key, i):
         + max(0, depth - 5.6)
         + 55 * max(0, jerk - 0.083)
     )
+    if "level_tuck" in p["aim"]:
+        # Favor clearance over distance once a full forward jump is possible.
+        width = right - left
+        peak = int(np.argmax(low))
+        score = (
+            31 * np.mean(scores)
+            + 14 * min(scores)
+            + 5 * height
+            - 4 * abs(travel - 1.0)
+            - 3 * tilt
+            - 5 * width[peak]
+            + 1.5 * stable
+            + 1.8 * fine
+            + 2 * (z - k > 100)
+        )
+        score -= (
+            5 * (r[:, 8].max() > 1.219)
+            + 0.059 * max(0, power - 155)
+            + max(0, depth - 5.6)
+            + 100 * max(0, jerk - 0.082)
+        )
     return np.array(
         [
             score,

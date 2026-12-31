@@ -1,0 +1,7 @@
+{
+  "parent": "quick",
+  "parts": {
+    "boost": "comet:jump",
+    "inverted_boost": "comet:inverse"
+  }
+}

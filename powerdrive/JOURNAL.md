@@ -437,8 +437,8 @@ are tested with exactly the same controller and timing rules throughout.
 Highjump finished at generation 84 (3,098 s on two workers). Generation
 75 reached 1.046 m peak low point during training. Speed stopped at
 generation 54 after 2,935 s, with generation 50 averaging 1.994 m/s but
-only 43 ms of sustained tracking. Pounce stopped after 31 generations
-(3,900 s). Shove stopped at generation 69 (3,663 s) after scoring at most
+only 43 ms of sustained tracking. Pounce stopped after generation 32
+(3,972 s). Shove stopped at generation 69 (3,663 s) after scoring at most
 90/180 on full wall pushes at checkpoints 10, 25, 40 and 45 despite clean
 initial departures. Keep the previous inverted technique and test
 resisting the change in velocity during release instead.
@@ -465,4 +465,32 @@ python -m powerdrive.evaluate quick --workers 2 --cases standing inverted_jump w
 python -m powerdrive.learn soften powerdrive/recipes/soften.json --workers 3 --generations 64
 python -m powerdrive.learn finish powerdrive/recipes/finish.json --workers 2 --generations 65
 python -m powerdrive.learn jog2 powerdrive/recipes/jog2.json --workers 2 --generations 109
+```
+
+## Driver-selected height
+
+Quick validation took 2,434 worker seconds. Upright session rose to
+12/16 and inverted session to 7/16. Standing jumps passed 16/16 at
+0.422 m mean rise upright, 15/16 at 0.314 m inverted, and the warm
+inverted start passed 16/16. Use quick as the default. Add H to select
+the high alternative for a stationary vertical jump without firing
+it. The height switch is recorded in the dispatch history. Score that
+option in three additional rows under vertical.json with the same
+gates and a 1 m clearance requirement. Keep all existing tests unchanged.
+
+The running recovery search stopped after generation 36 (4,244 s).
+Its initial checkpoint scored 112/150 on running, compared to 110
+and 103 after 15 and 25 generations. All three had zero passes on
+returning to drive at a jog. There is no evidence for adopting the
+later revisions. Switchback tests improvements to the slower jog,
+single-press recovery and inverted takeoff. Test a transverse aerial
+tuck with the feet kept level using IMU feedback, so the lead and
+trailing legs can clear the obstacle within the short apex window.
+
+```sh
+python -m powerdrive.combine selectjump quick boost=comet:jump inverted_boost=comet:inverse
+python -m powerdrive.combine switchback quick inverted_mobile=soften/g0020 mobile=finish/g0005 race=speed/g0050 jog=jog2/g0015
+python -m powerdrive.evaluate switchback --cases inverted_wall inverted_no_second wall wall_drive walking_jump arc_jump sprint running run_landing --workers 2
+python -m powerdrive.learn inverted_finish powerdrive/recipes/inverted_finish.json --workers 3 --generations 72
+python -m powerdrive.learn plane powerdrive/recipes/plane.json --workers 2 --generations 92
 ```

@@ -32,7 +32,7 @@ def test_frozen_goals_and_disjoint_population():
         assert np.linalg.norm(physical(c, 2).move) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("name", ["stock", "pulse", "burst0"])
+@pytest.mark.parametrize("name", ["stock", "pulse", "burst0", "selectjump"])
 def test_training_matches_live(name):
     p = profile(name)
     sim = Plant(p, "empty")
@@ -81,7 +81,7 @@ from pathlib import Path
 from PySide6.QtTest import QTest
 from powerdrive.window import QApplication, PoweredWindow, Qt, game, profile
 app=QApplication([])
-v=PoweredWindow(game(profile("burst0")),Path(sys.argv[1])/"powered.json")
+v=PoweredWindow(game(profile("selectjump")),Path(sys.argv[1])/"powered.json")
 v.timer.stop()
 v.renderer.stop()
 v.reader.disconnect()
@@ -89,6 +89,10 @@ v.reader.poll=lambda:False
 v.show()
 app.processEvents()
 w=v.windowHandle()
+assert not v.game.driver.high
+QTest.keyClick(w, Qt.Key_H)
+assert v.game.driver.high
+assert not v.game.frames
 QTest.keyPress(w,Qt.Key_W)
 for k,speed in [(None,.30),(Qt.Key_4,2.),(Qt.Key_3,1.),(Qt.Key_1,.12),(Qt.Key_Plus,.17)]:
     if k: QTest.keyClick(w,k)
@@ -107,3 +111,46 @@ v.close()
         check=True,
         env=dict(os.environ, MUJOCO_GL="egl", QT_QPA_PLATFORM="offscreen"),
     )
+
+
+@pytest.mark.parametrize("inverted", [False, True])
+def test_jump_height_is_driver_selected(inverted):
+    p = profile("selectjump")
+    peaks = []
+    for high in (False, True):
+        sim = Plant(p, "empty")
+        sim.reset(p, orientation=(0, 1, 0, 0) if inverted else (1, 0, 0, 0))
+        sim.d.set_height(high)
+        peak = 0
+        for i in range(85):
+            sim.act(Command(i * 0.02, jump=i == 22))
+            if i == 23:
+                sim.d.set_height(not high)
+            assert sim.d.active not in ("wall", "brace", "climb")
+            if i < 22:
+                assert sim.d.active == "drive"
+            peak = max(peak, sim.trace[:, 7].max())
+        peaks.append(peak)
+        assert sim.d.active == "drive"
+    assert 0.25 < peaks[0] < 0.55
+    assert 1.0 < peaks[1] < 1.22
+
+
+def test_live_second_press_and_coast():
+    from powerdrive.plant import episode
+
+    p = profile("selectjump")
+
+    def run(key):
+        presses = 0
+        push = False
+        for stage, c, s in episode(p, key, 5000):
+            presses += int(c.jump)
+            if s.d.active == "wall":
+                assert presses == 2
+                push = True
+            assert s.d.active not in ("brace", "climb")
+        return push
+
+    assert not run("no_second")
+    assert run("wall")
