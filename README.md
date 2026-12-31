@@ -1,4 +1,4 @@
-![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. A close-up shows the five knees reversing after the upside-down landing.](docs/showcase.gif)
+![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. All five knees reverse after the upside-down landing.](docs/showcase.gif)
 
 <p align="center">
   <a href="#first-drive"><b>Drive it</b></a> &nbsp; · &nbsp;
@@ -18,8 +18,8 @@ coordinates the legs. MuJoCo simulates every footfall at 1,000 Hz.
 The **sprint plays at full speed** and repeats six times while the
 two jumps play at **⅓ speed**. The gold dot marks the top of the chassis.
 After the upside-down landing, watch the knees straighten and bend the
-other way as the driver presses **3** and **W**. The close-up shows the
-mean knee angle changing from **+84°** to **−98°**.
+other way as the driver presses **3** and **W**. The mean knee angle
+changes from **+84°** to **−98°**.
 The [renderer](docs/showcase.py) checks every pose against its recorded trial.
 
 | Watch | What happened in the clip | Held-out result |

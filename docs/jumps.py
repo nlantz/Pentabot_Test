@@ -57,11 +57,6 @@ def font(px, face):
     return ImageFont.truetype(f"/usr/share/fonts/truetype/{path}.ttf", px * S)
 
 
-def closeup(age, result):
-    launch = result["launch"]
-    return (age + 1) * 0.02 >= launch["takeoff_s"] + launch["air_s"] + launch["recovery_s"]
-
-
 def orientation(pen, pose, project, age, result, skill, x, y):
     """The gold dot follows the chassis +Z direction through the roll."""
     gold = "#ffcf66"
@@ -85,7 +80,7 @@ def orientation(pen, pose, project, age, result, skill, x, y):
     launch = result["launch"]
     touchdown = launch["takeoff_s"] + launch["air_s"]
     elapsed = (age + 1) * 0.02
-    if closeup(age, result):
+    if elapsed >= touchdown + launch["recovery_s"]:
         knee = result["knee_deg"][age]
         if age < result["drive_start"]:
             status = "UPSIDE DOWN"
@@ -94,7 +89,7 @@ def orientation(pen, pose, project, age, result, skill, x, y):
         else:
             status = "INVERTED STANCE"
         pen.text(
-            ((x + 24) * S, (y + 36) * S),
+            ((x + 24) * S, (y + 50) * S),
             f"MEAN KNEE ANGLE   {knee:+.0f}°",
             font=font(17, "mono"),
             fill=WHITE,
@@ -143,13 +138,11 @@ def draw(a, b, t):
         line(38, 164 + 55 * k, 480, 164 + 55 * k, "#143442" if k else "#38615e")
     line(38, 384, 480, 384, "#6898aa")
     line(555, 384, 1030, 384, "#6898aa")
-    zoom = closeup(t, b[2])
-    if not zoom:
-        line(555, 264, 1030, 264, "#38615e")
-        label(555, 240, "0.50 m", 14, MINT)
-        for z in range(128, 384, 16):
-            line(1031, z, 1045, z - 10, "#264254")
-        line(1030, 118, 1030, 384, BLUE)
+    line(555, 264, 1030, 264, "#38615e")
+    label(555, 240, "0.50 m", 14, MINT)
+    for z in range(128, 384, 16):
+        line(1031, z, 1045, z - 10, "#264254")
+    line(1030, 118, 1030, 384, BLUE)
     for wall, (frames, edges, r) in enumerate((a, b)):
         pos, press, skill = frames[min(edges[0] + t, len(frames) - 1)]
         origin = frames[edges[0]][0][0, :2]
@@ -158,12 +151,10 @@ def draw(a, b, t):
             axis = np.argmax(abs(origin))
             u = np.eye(2)[axis] * np.sign(origin[axis])
         v = np.array([-u[1], u[0]])
-        scale = (600 if zoom else 240) if wall else 220
+        scale = 240 if wall else 220
 
         def project(p):
-            if wall and zoom:
-                x = 792 + scale * ((p[:2] - pos[0, :2]) @ u)
-            elif wall:
+            if wall:
                 x = 1030 + scale * (p[:2] @ u - 2.44)
             else:
                 x = 258 + scale * ((p[:2] - origin) @ u)
@@ -186,7 +177,7 @@ def draw(a, b, t):
             if not front:
                 p = project(pos[0])
                 for width, c in [(38, BACK), (33, WHITE), (22, "#19445b"), (10, MINT)]:
-                    bar(p, p, width * (1.58 if wall and zoom else 1), c)
+                    bar(p, p, width, c)
         if wall:
             orientation(pen, pos, project, t, r, skill, 578, 138)
         x = 555 if wall else 38

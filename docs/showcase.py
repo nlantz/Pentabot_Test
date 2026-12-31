@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from mobility.evidence import read
 from . import wall_recovery
-from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, closeup, font, orientation, trajectory
+from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, font, orientation, trajectory
 
 WIDTH, HEIGHT = 420, 530
 RULE = "#284552"
@@ -114,14 +114,6 @@ def wall_view(pen, pose, origin, skill, age, result):
     side = int(np.argmax(abs(origin)))
     axis = np.eye(2)[side] * np.sign(origin[side])
     depth = np.array([-axis[1], axis[0]])
-    if closeup(age, result):
-
-        def detail(p):
-            return point(WIDTH / 2 + 500 * ((p[:2] - pose[0, :2]) @ axis), FLOOR - 500 * p[2])
-
-        spider(pen, pose, detail, depth, 1.35, 500)
-        orientation(pen, pose, detail, age, result, skill, 45, 168)
-        return
     wall = WIDTH - 34
     scale = 224
     for j in range(1, 5):
