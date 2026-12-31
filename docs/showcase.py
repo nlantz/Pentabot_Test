@@ -213,7 +213,7 @@ def build():
         for t in range(duration)
     ]
     images[0].save(
-        Path(__file__).with_name("showcase.gif"),
+        Path(__file__).with_name("showcase-fixed-camera.gif"),
         save_all=True,
         append_images=images[1:],
         duration=TICK_MS,

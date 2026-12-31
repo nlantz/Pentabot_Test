@@ -1,4 +1,4 @@
-![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. All five knees reverse after the upside-down landing.](docs/showcase.gif)
+![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. All five knees reverse after the upside-down landing.](docs/showcase-fixed-camera.gif)
 
 <p align="center">
   <a href="#first-drive"><b>Drive it</b></a> &nbsp; · &nbsp;
@@ -80,7 +80,7 @@ python -m docs.showcase
 python -m docs.jumps
 ```
 
-![Side views of the standing jump and wall jump with a shared clock and separate height guides.](docs/jumps.gif)
+![Side views of the standing jump and wall jump with a shared clock and separate height guides.](docs/jumps-fixed-camera.gif)
 
 </details>
 

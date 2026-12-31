@@ -205,4 +205,4 @@ def build(folder, out):
 
 
 if __name__ == "__main__":
-    build(Path("powerdrive/replays"), Path("docs/jumps.gif"))
+    build(Path("powerdrive/replays"), Path("docs/jumps-fixed-camera.gif"))
