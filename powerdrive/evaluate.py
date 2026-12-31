@@ -1,22 +1,29 @@
 """Reuse the frozen live physics scorer with a new input schedule and power configuration."""
 
 import argparse
-import hashlib
 import json
 import time
 from multiprocessing import get_context
 from pathlib import Path
 import numpy as np
 from mobility import benchmark
-from workbench.metrics import interval
+from .freeze import digest, check
 from .scenarios import CASES, PRIORITY, ROOT, RULES, base, schedule, seed_for
 from .model import profile, robot, game
 
 CACHE = Path("runs/powerdrive")
 
 
-def digest(p):
-    return hashlib.sha256(json.dumps(p, sort_keys=True).encode()).hexdigest()
+HIGH = json.loads((ROOT / "vertical.json").read_text())
+
+
+def variant(name, high):
+    p = profile(name)
+    if high:
+        if not {"boost", "inverted_boost"} <= p.keys():
+            raise ValueError("Missing high jumps")
+        return name + "-high", dict(p, high_default=True)
+    return name, p
 
 
 def trial(p, key, seed, replay=None):
@@ -50,6 +57,11 @@ def trial(p, key, seed, replay=None):
             result["peak_low"] = max(r.low for r in rows)
             result["roof"] = any(r.roof for r in rows)
             result["bad"] = any(r.bad for r in rows)
+        if p.get("high_default"):
+            launch = result.get("launch", {})
+            result["passed"] = bool(
+                result["passed"] and launch.get("clearance", 0.0) >= HIGH["clearance"]
+            )
         return result
 
     try:
@@ -117,23 +129,21 @@ def main():
     cli.add_argument("--split", choices=RULES["trials"], default="validation")
     cli.add_argument("--cases", nargs="+", choices=CASES)
     cli.add_argument("--priority", action="store_true")
+    cli.add_argument("--high", action="store_true", help="Also run the driver's high standing option")
     cli.add_argument("--count", type=int)
     cli.add_argument("--workers", type=int, default=6)
     args = cli.parse_args()
     n = args.count or RULES["trials"][args.split]
     keys = args.cases or (PRIORITY if args.priority else CASES)
     if args.split == "final":
-        lock = json.loads((ROOT / "lock.json").read_text())
-        if (
-            args.names != [lock["name"]]
-            or digest(profile(args.names[0])) != lock["config"]
-            or n != 100
-            or keys != CASES
-        ):
+        if args.names != [check()] or n != 100 or keys != CASES or n != HIGH["trials"]:
             raise ValueError("Final evaluation locked")
+        args.high = True
+    jobs = [(*variant(name, False), keys) for name in args.names]
+    if args.high:
+        jobs += [(*variant(name, True), HIGH["cases"]) for name in args.names]
     with get_context("fork").Pool(args.workers) as pool:
-        for name in args.names:
-            p = profile(name)
+        for name, p, keys in jobs:
             print(f"## {name} · {args.split}\n")
             print(
                 "| Movement | Passed | First speed or approach m/s | First rise m | Highest low point m | Air s | Wall Ns | Mean W | Mean peak W | Bus limited s | Unsafe | Unrequested |"

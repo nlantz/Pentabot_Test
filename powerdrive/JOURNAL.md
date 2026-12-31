@@ -521,3 +521,38 @@ python -m powerdrive.learn capture powerdrive/recipes/capture.json --workers 3 -
 python -m powerdrive.learn backjump powerdrive/recipes/backjump.json --workers 2 --generations 52
 python -m powerdrive.learn stepjump powerdrive/recipes/stepjump.json --workers 2 --generations 52
 ```
+
+## Wider wall comparisons and transfer
+
+Stopped capture at generation 39 (2,226 s). The new foot velocity
+correction peaked at the first checkpoint (55/72 early departures
+passed) and failed to improve. Jog2 stopped after 79 generations
+(3,976 s), with at most 13/40 meeting the sprint proxy for a 0.6 m/s
+jog. Test a travelling wave with all five feet taking equal turns.
+This should spread vertical impulses around the cycle and test the
+value of the fifth leg. Keep the existing sprint as a separate control.
+Finish stopped at generation 35 (3,978 s) and inverted_finish after
+48 (2,935 s) for larger comparisons on common starts.
+
+Plane completed 92 generations in 2,945 s on two workers. On live
+validation rail passed all 16 directional jumps at mean 1.051 m peak
+low point. Obstacle passed 0/16, two unsafe, and driving after landing
+only 1/16. Validation used 223 worker seconds. Reject it for driving.
+On ordinary directional training start 9220, the leading point had
+advanced 0.465 m at 200 ms but the lowest point was just 0.674 m high.
+At 560 ms the lowest point was still 1.011 m high but the trailing
+point had advanced only 0.500 m. The barrier spans 0.46–0.54 m before
+accounting for spawn variation. Try compensating for the yaw generated
+by the moving legs during tuck. The launch still has no wall or barrier
+position information.
+
+```sh
+python -m powerdrive.combine stridejump selectjump inverted_turning=backjump/g0035 mobile=finish/g0030 inverted_mobile=inverted_finish/g0025 jump=hop/g0015 race=speed/g0050 jog=jog2/g0055
+python -m powerdrive.combine rail stridejump aim=plane/g0090
+python -m powerdrive.evaluate rail --cases directional obstacle_standing landing_drive --workers 3
+python -m powerdrive.evaluate stridejump --priority --workers 3
+python -m powerdrive.evaluate stridejump --cases inverted_session session --workers 3
+python -m powerdrive.learn ripple powerdrive/recipes/ripple.json --workers 2 --generations 118
+python -m powerdrive.learn wave powerdrive/recipes/wave.json --workers 2 --generations 108
+python -m powerdrive.learn compass powerdrive/recipes/compass.json --workers 2 --generations 90
+```

@@ -22,6 +22,19 @@ def tuck(d, j):
         angle = np.clip(angle, -1.545, 1.545)
     else:
         angle = np.clip(angle, -1.47, 1.47)
+    if "yaw_match" in j:
+        # Estimate heading change from the gyro alone. Keep the original
+        # transverse assignment as the body turns in reaction to the arms.
+        imu = np.asarray(d.samples["imu"]["value"])
+        if getattr(d, "tuck_start", None) != d.jumped:
+            d.tuck_start = d.jumped
+            d.twist = 0.0
+        d.twist += 0.02 * imu[5]
+        edge = np.tanh((age - j["swing_at"]) / j["width"])
+        gate = np.maximum(-edge * fore, 0.0)
+        angle -= j["yaw_match"] * (d.twist + j["yaw_preview"] * imu[5])
+        angle += j["front_back"] * gate * edge * np.sign(side)
+        angle = np.clip(angle, -1.558, 1.558)
     normal = np.cos(angle[:, None]) * g.radial + np.sin(angle[:, None]) * g.tangent
     xy = g.mount * g.radial + (j["spread"] - g.mount) * normal
     height = j["tuck_depth"] - fore * j["elevate"]
@@ -30,6 +43,9 @@ def tuck(d, j):
         # Limit the correction while the launch is still rotating.
         down = np.asarray(d.samples["imu"]["value"][:3])
         height -= j["level_tuck"] * np.clip(xy @ down[:2], -0.105, 0.105)
+    if "yaw_match" in j:
+        height += j["pitch_shift"] * edge + j["group"] * (np.abs(fore) - 0.5)
+        xy -= normal * (j["shorten"] * gate)[:, None]
     body = d.pose(xy, height)
     straight = d.pose(
         j["rest"] * g.radial + j["reach"] * np.maximum(fore, 0)[:, None] * v,

@@ -86,6 +86,15 @@ def measure(p, key, i):
             + max(0, depth - 5.6)
             + 100 * max(0, jerk - 0.082)
         )
+    if "yaw_match" in p["aim"]:
+        # Distinguish the approach and descent ends of the crossing.
+        approach = right[: peak + 1]
+        departure = left[peak:]
+        rising = low[: peak + 1]
+        falling = low[peak:]
+        before = np.max(np.minimum(approach - 0.415, 1.0 - rising))
+        after = np.max(np.minimum(0.60 - departure, 1.0 - falling))
+        score -= 15 * max(0, before) + 14 * max(0, after)
     return np.array(
         [
             score,

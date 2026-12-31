@@ -19,24 +19,27 @@ def roll(d, p, v, omega, sign):
         spare = last
     g.spare = spare
     order = (np.arange(5) - spare) % 5
-    # Legs on each side swing in opposition. Opposite sides can be
-    # staggered to exchange support without losing ground contact.
-    a = p["offset"]
-    phase = np.array([p["delay"], 0.0, 0.5, a, 0.5 + a])[order]
-    phi = 2 * np.pi * (phase + g.phase + TIME * p["freq"])
-    wave = np.sin(phi)
-    crest = 1.0 - np.cos(phi)
-    x = -wave * (1 + p["flat"] * crest) / (2 * np.pi * p["freq"])
-    x[:, spare] *= p["shorten"]
-    lead = np.sign(g.radial[spare] @ u) * np.array([0, 1, -1, -1, 1])[order]
-    base = (lead * p["length"])[:, None] * u + (np.sign(side) * p["width"])[:, None] * n
-    base = p["orbit"] * base + (1 - p["orbit"]) * g.radial * p["radius"]
-    base[spare] = g.radial[spare] * p["radius"]
-    vel = p["gain"] * v + omega * base[:, ::-1] * [-1.0, 1.0]
-    foot = base + x[:, :, None] * vel
-    depth = p["height"] - p["lift"] * (0.5 - 0.5 * np.cos(phi + p["angle"])) ** p["curve"]
-    depth += p["preload"] * np.sin(2 * phi) + p["react"] * np.cos(2 * phi)
-    depth[:, spare] -= p["tuck"]
+    if "ripple" in p:
+        foot, depth = ripple(d, p, v, omega, fore, order)
+    else:
+        # Legs on each side swing in opposition. Opposite sides can be
+        # staggered to exchange support without losing ground contact.
+        a = p["offset"]
+        phase = np.array([p["delay"], 0.0, 0.5, a, 0.5 + a])[order]
+        phi = 2 * np.pi * (phase + g.phase + TIME * p["freq"])
+        wave = np.sin(phi)
+        crest = 1.0 - np.cos(phi)
+        x = -wave * (1 + p["flat"] * crest) / (2 * np.pi * p["freq"])
+        x[:, spare] *= p["shorten"]
+        lead = np.sign(g.radial[spare] @ u) * np.array([0, 1, -1, -1, 1])[order]
+        base = (lead * p["length"])[:, None] * u + (np.sign(side) * p["width"])[:, None] * n
+        base = p["orbit"] * base + (1 - p["orbit"]) * g.radial * p["radius"]
+        base[spare] = g.radial[spare] * p["radius"]
+        vel = p["gain"] * v + omega * base[:, ::-1] * [-1.0, 1.0]
+        foot = base + x[:, :, None] * vel
+        depth = p["height"] - p["lift"] * (0.5 - 0.5 * np.cos(phi + p["angle"])) ** p["curve"]
+        depth += p["preload"] * np.sin(2 * phi) + p["react"] * np.cos(2 * phi)
+        depth[:, spare] -= p["tuck"]
     radial = np.sum(foot * g.radial, axis=2) - g.mount
     lateral = np.sum(foot * g.tangent, axis=2)
     span = np.hypot(radial, lateral)
@@ -62,3 +65,36 @@ def roll(d, p, v, omega, sign):
     d.previous = d.path.sum(axis=0)
     g.phase = (g.phase + 0.02 * p["freq"]) % 1.0
     return d.previous.copy()
+
+
+def ripple(d, p, v, omega, fore, order):
+    """All five feet contribute to a travelling wave around the chassis."""
+    g = d.gait
+    speed = np.linalg.norm(v)
+    u = v / speed
+    side = g.tangent @ u
+    phase = 0.4 * order + p["stagger"] * fore + p["skew"] * side
+    phi = 2 * np.pi * (g.phase + phase + TIME * p["freq"])
+    c = np.cos(phi)
+    x = -np.sin(phi) * (1 + p["flat"] * (1 - c)) / (2 * np.pi * p["freq"])
+    # Splay shoulders farther apart when motion is nearly radial.
+    rot = -p["ripple"] * np.arctan2(fore, np.abs(side)) * np.sign(side)
+    normal = g.radial * np.cos(rot[:, None]) + g.tangent * np.sin(rot[:, None])
+    radius = p["radius"] + p["length"] * fore**2
+    neutral = g.mount * g.radial + (radius[:, None] - g.mount) * normal
+    velocity = p["gain"] * v + omega * neutral[:, ::-1] * [-1.0, 1.0]
+    # Shorten the extreme positions more than the nearly linear
+    # center of each stance, preserving the no-slip velocity.
+    along = velocity - (p["relax"] * (velocity * normal).sum(axis=1))[:, None] * normal
+    foot = neutral + x[:, :, None] * (
+        velocity[None, :, :] + (1.0 - c[:, :, None]) * (along - velocity)[None, :, :]
+    )
+    lift = (0.5 - 0.5 * np.cos(phi + p["angle"])) ** p["curve"]
+    depth = p["height"] - p["lift"] * lift
+    depth += p["preload"] * np.sin(2 * phi) + p["react"] * np.cos(2 * phi)
+    depth += p["bias_z"] * fore + p["trim"] * fore**2
+    imu = np.asarray(d.samples["imu"]["value"])
+    tilt = neutral @ imu[:2]
+    tilt_rate = neutral[:, 1] * imu[3] - neutral[:, 0] * imu[4]
+    depth += np.clip(p["level"] * tilt + p["balance"] * tilt_rate, -0.008, 0.008)
+    return foot, depth

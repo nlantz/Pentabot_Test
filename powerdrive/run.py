@@ -110,6 +110,8 @@ def measure(p, key, i, pace=None, approach=False):
             - 2 * spin
         )
         score -= 35 * max(0, jerk - 0.08) + 0.04 * max(0, w - 75)
+    if "ripple" in p["race"] and not pace:
+        score += 10 * ground[a].mean() - 3 * np.abs(r[a, 14]).mean() - 3 * spin - 0.025 * max(0, w - 80)
     if pace:
         steady = (np.abs(r[:, 14]) < 0.245) & (r[:, 15] < 0.99) & good
         hold = sustained(steady)

@@ -1,0 +1,11 @@
+{
+  "parent": "selectjump",
+  "parts": {
+    "inverted_turning": "backjump/g0035",
+    "mobile": "finish/g0030",
+    "inverted_mobile": "inverted_finish/g0025",
+    "jump": "hop/g0015",
+    "race": "speed/g0050",
+    "jog": "jog2/g0055"
+  }
+}
