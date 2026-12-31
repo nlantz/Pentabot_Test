@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from mobility.evidence import read
 from . import wall_recovery
-from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, font, orientation, trajectory
+from .jumps import BACK, BLUE, MINT, MUTED, PEACH, S, WHITE, closeup, font, orientation, trajectory
 
 WIDTH, HEIGHT = 420, 530
 RULE = "#284552"
@@ -14,7 +14,6 @@ FLOOR = 418
 REPLAYS = Path("powerdrive/replays")
 TICK_MS = 20
 JUMP_SLOWDOWN = 3
-SPRINT_LOOPS = 4
 
 
 def point(x, y):
@@ -114,6 +113,15 @@ def jump_view(pen, pose, origin):
 def wall_view(pen, pose, origin, skill, age, result):
     side = int(np.argmax(abs(origin)))
     axis = np.eye(2)[side] * np.sign(origin[side])
+    depth = np.array([-axis[1], axis[0]])
+    if closeup(age, result):
+
+        def detail(p):
+            return point(WIDTH / 2 + 500 * ((p[:2] - pose[0, :2]) @ axis), FLOOR - 500 * p[2])
+
+        spider(pen, pose, detail, depth, 1.35, 500)
+        orientation(pen, pose, detail, age, result, skill, 45, 168)
+        return
     wall = WIDTH - 34
     scale = 224
     for j in range(1, 5):
@@ -127,7 +135,7 @@ def wall_view(pen, pose, origin, skill, age, result):
     def project(p):
         return point(wall + scale * (p[:2] @ axis - 2.44), FLOOR - scale * p[2])
 
-    spider(pen, pose, project, np.array([-axis[1], axis[0]]), 0.83, scale)
+    spider(pen, pose, project, depth, 0.83, scale)
     orientation(pen, pose, project, age, result, skill, 45, 168)
 
 
@@ -135,14 +143,13 @@ def frame(trials, t, result):
     im = Image.new("RGB", point(WIDTH * 3, HEIGHT), BACK)
     pen = ImageDraw.Draw(im)
     label(pen, 29, 22, "PENTABOT", 42, WHITE, "title")
-    label(
-        pen, WIDTH * 3 - 30, 33, "MUJOCO    /    1 kHz PHYSICS", 17, MUTED, anchor="rt"
-    )
+    label(pen, WIDTH * 3 - 30, 33, "MUJOCO    /    1 kHz PHYSICS", 17, MUTED, anchor="rt")
     line(pen, 0, 84, WIDTH * 3, 84)
     for i, (frames, edges, metric, axis) in enumerate(trials):
         panel = Image.new("RGB", point(WIDTH, HEIGHT), BACK)
         draw = ImageDraw.Draw(panel)
-        index = t % len(frames) if i == 0 else t // JUMP_SLOWDOWN
+        # Hold the standing jump's final pose while the wall recovery finishes.
+        index = t % len(frames) if i == 0 else min(t // JUMP_SLOWDOWN, len(frames) - 1)
         pose = frames[index][0]
         origin = frames[0][0][0, :2]
         if i == 0:
@@ -157,7 +164,7 @@ def frame(trials, t, result):
         accent = (PEACH, MINT, BLUE)[i]
         label(draw, 28, 113, f"0{i+1}", 19, accent)
         label(draw, 70, 104, title, 34, WHITE, "title")
-        label(draw, WIDTH - 28, 114, "1×" if i == 0 else "⅓×", 20, accent, anchor="rt")
+        label(draw, WIDTH - 28, 114, "1×" if i == 0 else "⅓ SPEED", 18, accent, anchor="rt")
         line(draw, 26, 450, WIDTH - 26, 450)
         for j, edge in enumerate(edges):
             active = index >= edge and (i == 0 or index - edge < 5)
@@ -170,7 +177,13 @@ def frame(trials, t, result):
                 width=2 * S,
             )
             label(
-                draw, x + 18, 490, "4" if i == 0 else "J", 20, BACK if active else accent, anchor="mm"
+                draw,
+                x + 18,
+                490,
+                "4" if i == 0 else "J",
+                20,
+                BACK if active else accent,
+                anchor="mm",
             )
         label(draw, WIDTH - 28, 481, metric, 19, accent, anchor="rt")
         im.paste(panel.crop((0, 86 * S, WIDTH * S, HEIGHT * S)), point(i * WIDTH, 86))
@@ -192,8 +205,8 @@ def build():
     assert start >= lead and j[0] >= lead
     sprint = sprint[start - lead :]
     jump = jump[j[0] - lead :]
-    duration = len(sprint) * SPRINT_LOOPS
-    assert duration <= min(len(jump), len(wall)) * JUMP_SLOWDOWN
+    duration = len(wall) * JUMP_SLOWDOWN
+    assert duration % len(sprint) == 0
     axis = sprint[-1][0][0, :2] - sprint[lead][0][0, :2]
     axis /= np.linalg.norm(axis)
     trials = [

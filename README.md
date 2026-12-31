@@ -1,4 +1,4 @@
-![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. The spider flips and recovers upside down.](docs/showcase.gif)
+![Pentabot in MuJoCo. A real-time sprint, a standing jump above one metre and a wall jump with 0.677 m of clearance. A close-up shows the five knees reversing after the upside-down landing.](docs/showcase.gif)
 
 <p align="center">
   <a href="#first-drive"><b>Drive it</b></a> &nbsp; · &nbsp;
@@ -15,9 +15,11 @@
 when to jump and decide whether to push off a wall. The controller
 coordinates the legs. MuJoCo simulates every footfall at 1,000 Hz.
 
-The **sprint plays at full speed** and repeats four times while the
+The **sprint plays at full speed** and repeats six times while the
 two jumps play at **⅓ speed**. The gold dot marks the top of the chassis.
-Watch it swing underneath as the spider flips and lands on its feet.
+After the upside-down landing, watch the knees straighten and bend the
+other way as the driver presses **3** and **W**. The close-up shows the
+mean knee angle changing from **+84°** to **−98°**.
 The [renderer](docs/showcase.py) checks every pose against its recorded trial.
 
 | Watch | What happened in the clip | Held-out result |
@@ -66,6 +68,8 @@ For this jump the spider stopped with its centre 0.415 m from the wall.
 To try it, let the feet settle, press **2** and tap **+** four times to
 select 0.50 m/s. Press **W** and **J** together from rest, release **J**,
 then tap **J** again about 320 ms later while holding **W**.
+Release **W** in flight. Once the spider settles upside down, select
+**3** and hold **W** for about half a second to reverse the knees.
 
 To reproduce the recording and both animations, run these commands in
 the project environment with Lato Black and DejaVu Sans Mono installed.
