@@ -43,6 +43,24 @@ same 96 starts are reused, and the pilot has no wall-distance sensor.
 The later group had one safety failure. There were zero unrequested
 actions.
 
+### Would a different speed request help?
+
+The approach always uses 0.30 m/s. In a [paired check](wall_input.csv)
+the driver changes the requested speed at J and holds it through the
+push. Each setting uses all 96 original starts and press intervals.
+The unchanged request reproduces the original measurements.
+
+| Requested at J | Upright /48 | Inverted /48 | Total /96 |
+|---|---:|---:|---:|
+| 0.25 m/s | 24 | 28 | 52 |
+| 0.30 m/s | 23 | 30 | 53 |
+| 0.35 m/s | 21 | 27 | 48 |
+| 0.50 m/s | 26 | 28 | 54 |
+
+No setting reliably solved the contact problem. The near-wall benchmark
+uses 0.35 m/s on the press. Repeating that request after a longer walk
+still missed half the attempts. [Reproduce the comparison](../docs/wall_input.py).
+
 ## Run and jump
 
 **Release the direction key in flight, or select 2 to walk on landing.**

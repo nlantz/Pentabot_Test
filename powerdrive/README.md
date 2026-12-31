@@ -1,6 +1,6 @@
 # Powered jumps
 
-[Setup](../README.md#ubuntu-setup) · [Lab journal](JOURNAL.md) · [Frozen targets](rules.json) · [Stock results](../mobility/MATRIX.md)
+[Setup](../README.md#ubuntu-setup) · [Results](MATRIX.md) · [Driving checks](DRIVING.md) · [Replays](replays) · [Lab journal](JOURNAL.md) · [Frozen targets](rules.json) · [Stock results](../mobility/MATRIX.md)
 
 ```sh
 ./drive-powered
@@ -42,6 +42,69 @@ pause requires Space.
 ```
 
 The last command runs the original stock controller.
+
+## How well does it work?
+
+**Walking and standing jumps are the strongest movements.** The powered
+pilot reached the 95/100 threshold on 46 of 66 ordinary movement rows,
+all three additional high jumps and all five input checks. All seven
+deferred corner tests failed. That makes 54 of 81 rows. On 46 rows the
+lower bound of the two-sided 95% Wilson interval also reached 95%.
+Results such as 96/100 leave substantial uncertainty.
+
+The first two columns below compare Drive10 and under15 on the same
+16 validation inputs. The third uses the reserved 100 starts per row.
+High mode has its own stricter clearance check. The speed target is
+2 m/s in both builds for this comparison.
+
+| Test | Stock /16 | Powered /16 | Final /100 | Final measurement |
+|---|---:|---:|---:|---|
+| Quick standing | 15 | 16 | 100 | 367 mm mean centre-of-mass rise |
+| High standing | — | 16 | 100 | 1.018 m mean first-flight clearance |
+| High inverted | — | 16 | 97 | Three short first flights |
+| High inverted after a longer settle | — | 16 | 100 | 1.046 m mean first-flight clearance |
+| Directional from rest | 16 | 16 | 99 | 633 mm mean rise |
+| Landing and driving | 16 | 16 | 99 | One missing takeoff |
+| Walking jump | 11 | 16 | 97 | 116 mm mean rise |
+| Upright wall | 3 | 16 | 91 | Six short departures |
+| Inverted wall | 0 | 16 | 96 | Two short departures |
+| Wall then drive | 6 | 16 | 86 | Ten failed trials included a valid push |
+| Running jump | 0 | 14 | 70 | 1.989 m/s mean approach |
+| Running jump then drive | 0 | 6 | 33 | 30 unsettled landings |
+| Short sprint | 0 | 0 | 0 | 1.959 m/s, 41 ms of sustained tracking |
+| Full run | 0 | 0 | 0 | 1.609 m/s, 45 ms of sustained tracking |
+| Obstacle from rest | 0 | 0 | 0 | Zero clean crossings |
+| Running obstacle | 0 | 0 | 0 | 54 approaches below 1.8 m/s |
+
+See [all movements and intervals](MATRIX.md), [failure counts](FAILURES.md),
+[numeric summaries](results.csv) and [individual trials](trials.jsonl.gz).
+Thirteen of the 8,100 final trials failed a safety gate. Eleven exceeded
+the 80 W trial mean during fast driving. One standing obstacle trial
+spent too long near joint limits. One running obstacle trial reached
+8.2 mm of contact depth against a 6 mm limit. All counted as failures.
+The maximum instantaneous draw was 6,775 W. No trial had an unrequested
+push, brace or climb under the dispatch checks.
+
+### Why the misses matter
+
+The near-wall tests start with the robot close to the wall. An additional
+[drive from the centre](DRIVING.md) gave 53/96 passes over both orientations.
+On a longer approach the leading foot can already be loaded against the
+wall. Very brief lift-offs followed by another floor contact count as
+failed departures even if the next bounce looks good.
+
+A good running launch needs more than speed. Only one of the 30 missed
+running jumps had a slow approach. Twenty-six had less than 60 ms of
+first flight and three had no supported takeoff. In the short sprint
+the speed can look right on the HUD while lateral velocity, rotation
+or foot support breaks tracking. The target requires a continuous 500 ms.
+
+**Next investigation** — Use a short history of encoder changes, switch
+states and IMU readings to detect a loaded foot before takeoff. Compare
+ways to unload it on a deliberate J press while the other feet still
+support the body. Measure the first loss of support and any recontact
+at 1 kHz on fresh starts. Retain the second-press requirement. The data
+do not establish a physical upper bound on the robot.
 
 ## What changed
 
@@ -144,6 +207,7 @@ python -m powerdrive.crosscourt --workers 2
 python -m docs.approach --workers 3
 python -m docs.press_timing --workers 3
 python -m docs.runup --workers 3
+python -m docs.wall_input --workers 6
 python -m docs.jumps
 ```
 

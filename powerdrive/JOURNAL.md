@@ -1226,3 +1226,57 @@ and earns no credit.
 ```sh
 python -m powerdrive.limits under15 --workers 3 --count 240
 ```
+
+## Final measurements
+
+The 8,100 final trials completed on 2026-12-31 at 14:48 UTC. They took
+58,039 worker seconds, about 124 minutes on eight workers. The manifest
+passed before and after scoring. I checked all 10,644 raw records against
+their seed, profile hash and summary counts. There were no simulation
+errors, 13 failed safety checks and zero unrequested actions. Every
+miss remains in the published [matrix](MATRIX.md). The powered build
+met 46/66 ordinary movement targets and 3/3 extra high jump targets.
+Five input checks passed. Seven deferred corner rows did not.
+
+The first-flight metre gate passed 100/100 upright, 97/100 inverted
+and 100/100 after a longer inverted settle. It did not translate into
+any clean obstacle crossings. The wall jump passed 91/100 upright,
+96/100 inverted and 86/100 on the return to drive. Running jumps reached
+70/100 and running returns 33/100. Of the 30 running jump misses,
+26 had short first flights and three had no supported departure.
+See the [failure breakdown](FAILURES.md).
+
+The post-selection training-set diagnostic took 288 s. Over 240 starts
+apiece every long and short sprint exceeded 2 m/s at least once. 180
+long runs hit a wall with a tip and zero short runs did. In short runs
+the longest continuous interval within the speed band averaged 210 ms,
+78 ms with lateral and yaw checks and 41 ms when requiring support too.
+The goal is 500 ms. In 137/240 running obstacle approaches, the forward
+edge reached the obstacle before J. 152/240 reached it by takeoff.
+No obstacle trial had a millisecond of first flight above 1 m. These
+measurements explain why more peak power alone is unlikely to address
+the deficits. They do not prove that a crossing is physically impossible.
+
+One final input check tested whether the speed change in the near-wall
+benchmark explained the difference from long keyboard approaches.
+Change only the command magnitude at J and keep all starts and button
+times unchanged. Across 384 attempts (about 1,727 s including other
+simultaneous jobs), results varied from 48 to 54 passes per 96. The
+unchanged input reproduced all earlier measurements. No safety or
+dispatch failures. The most useful next investigation is how to unload
+a foot under pre-existing wall pressure while other feet support the
+body, using encoder history, switch timing and body rates. A future
+controller needs a new reserved population.
+
+Recreated 34 representative successes and misses and verified them
+against a second physics run. Tested first, middle and last frames
+in the offscreen Qt replay player for those and both extended drives.
+The two README side views use simulation replay with position checks.
+
+```sh
+python -m docs.wall_input --workers 6
+python -m powerdrive.report
+python -m powerdrive.diagnose
+python -m powerdrive.evidence --verify
+python -m docs.jumps
+```

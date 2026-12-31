@@ -23,13 +23,45 @@ comes from a fresh physics simulation checked against the recording.
 
 ## First drive
 
-**Try the powered pilot** with `./drive-powered`. It starts at walking
-speed. H selects a quick or high standing jump and 4 requests 2 m/s.
-See the [powered experiment](powerdrive/README.md) for its limits.
+After [setup](#ubuntu-setup), start the powered pilot from the repository root.
+
+```sh
+./drive-powered
+```
+
+**Try H, then J from rest.** The lowest point of the robot cleared a
+metre and it landed under control in 100 of 100 upright high jumps.
+For a wall jump, hold **W** to walk toward the wall. Tap **J** just
+before the front feet touch, then tap **J** again in flight. Try **L**
+for slow motion. The second press is yours.
+
+![Two recorded jumps in slow motion. The standing jump clears one metre. A second press triggers the wall push.](docs/jumps.gif)
+
+These are the first passing [high jump and wall push](powerdrive/replays)
+from the held-out set. The [side views](docs/jumps.py) use different
+scales and play at one-third speed. Each pose comes from a new simulation
+checked against the recording.
+
+| Powered pilot | Passed | What to expect |
+|---|---:|---|
+| Walk at 0.30 m/s | 800/800 | Eight bearings with WASD |
+| Jump in a direction | 99/100 | Press a direction and J together from rest |
+| Walk and jump | 97/100 | Lower takeoff while already moving |
+| Jump off a wall | 91/100 | Inverted wall jumps reached 96/100 |
+| Push off a wall and drive away | 86/100 | Timing and contact matter |
+| Jump from a run | 70/100 | 1.989 m/s mean approach |
+| Sustain 2 m/s | 0/100 | 4 requests a sprint, tracking breaks within a stride |
+| Clear the 1 m obstacle | 0/200 | Both standing and running approaches failed |
+
+**Simulation only.** The powered experiment raises the shared supply to
+7.5 kW and the simulated torque and speed limits up to 13×. The highest
+measured peak was 6.775 kW. The original stock build is still available.
+See the [driving guide](powerdrive/README.md), [all 81 results](powerdrive/MATRIX.md)
+and [what happens on a long approach](powerdrive/DRIVING.md).
 
 ### Stock pilot
 
-After [setup](#ubuntu-setup), run this from the repository root.
+For the original 90 W configuration, run
 
 ```sh
 ./drive-spider
@@ -79,9 +111,9 @@ four. All five have the same reach and geometry.
 
 The 90 W configuration met the 95% observed threshold in **43 of 72**
 cases. [Every movement and confidence interval](mobility/MATRIX.md) is
-published alongside the [raw trials](mobility/trials.jsonl.gz). The
-next experiments target higher jumps, reliable wall pushes and **2 m/s**
-running with separately identified power settings.
+published alongside the [raw trials](mobility/trials.jsonl.gz).
+The [powered study](powerdrive/JOURNAL.md) records how the platform
+responds to higher power and different takeoff strokes.
 
 ### Watch a wall jump work, then miss
 
@@ -112,7 +144,8 @@ sudo apt install python3-venv gcc libsdl2-2.0-0 libgl1 libegl1 libxcb-cursor0 \
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-rl.txt
 .venv/bin/python -m mobility.selection
-./drive-spider
+.venv/bin/python -m powerdrive.freeze
+./drive-powered
 ```
 
 ## Simulation workbench
