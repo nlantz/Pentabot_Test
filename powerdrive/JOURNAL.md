@@ -1147,3 +1147,40 @@ or tuning on this population. Also check two continuous keyboard drives
 and 96 additional straight drives from the centre with fixed key duration
 and two presses, without feedback to the input generator. These additional
 drives do not affect the benchmark.
+
+## After lock 4db3087
+
+The full software suite passed 238 tests in 241 s. Gymnasium warned
+about infinite bounds on both ends of the existing observation space.
+The locked upright and inverted endurance sessions lasted 77.62 and
+78.48 simulated seconds. Each returned to drive with all assertions
+intact. There were 24 launches and nine requested wall extensions in
+each. These assertions concern command dispatch only.
+
+A driver who holds one key from the middle of the arena can arrive
+at the wall in a different phase and already be pushing into it when
+they first jump. I added 96 two-press drives starting at the centre.
+All four cardinal keys get equal representation, with 6.9 to 8.08 s
+at 0.30 m/s before the first press and a 140, 180, 220 or 280 ms delay
+before the second. Neither press depends on state. Both commands came
+through in all 96 attempts. The measured wall-jump result was 23/48
+upright and 30/48 inverted. No safety or dispatch violations. Only
+85/96 established a loaded foot contact during the push.
+
+I replayed all 96 drives with an additional offline contact observer
+in 847 s and checked equality with the earlier results. There were
+35 successes and one short first flight in 45 drives without prior
+tip-wall contact. Of 51 with prior contact, only 18 passed and 24
+had insufficient flight. This is observational. Shift both button
+presses together by 200 ms in each direction, keeping the same seeds
+and second-press delay, and count every attempt. These paired
+diagnostics have no role in selection or the benchmark.
+
+```sh
+python -m powerdrive.freeze
+python -m powerdrive.evaluate under15 --split final --workers 8
+python -m powerdrive.endurance --out powerdrive/replays
+python -m powerdrive.crosscourt --workers 2
+python -m docs.approach --workers 3
+python -m docs.press_timing --workers 3
+```
